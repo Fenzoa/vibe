@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,maximum-scale=1"
+  />
+  <title>Vibe — Atmospheric Productivity</title>
+
+  <!-- Fonts -->
+  <link
+    href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=dm-mono@400,500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ───────────────────────── RESET & TOKENS ───────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0b0c11;
+      --surface: #14151d;
+      --card: #1a1c26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f4f3ff;
+      --muted: #7f829a;
+      --faint: #4c4f66;
+      --accent: #a78bfa;
+      --accent-soft: rgba(167, 139, 250, 0.12);
+      --accent-soft-2: rgba(96, 165, 250, 0.18);
+      --danger: #f97373;
+      --success: #4ade80;
+      --warn: #fbbf24;
+      --font: "Satoshi", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", "Courier New", monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-xl: 18px;
+      --shadow-soft: 0 14px 45px rgba(0, 0, 0, 0.55);
+      --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      --transition: 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body {
+      background: radial-gradient(circle at top, #15172b 0, #05060a 48%, #020308 100%);
+      min-height: 100vh;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    /* ───────────────────────── APP SHELL ───────────────────────── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 1180px;
+      margin: 0 auto;
+      box-shadow: var(--shadow-soft);
+      border-radius: 22px;
+      border: 1px solid rgba(167, 139, 250, 0.16);
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #171829 0, #05060b 52%);
+    }
+
+    /* Titlebar (for vibe brand, not OS controls) */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(18px);
+      background: linear-gradient(
+        90deg,
+        rgba(15, 23, 42, 0.96),
+        rgba(15, 23, 42, 0.8)
+      );
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-chip {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: conic-gradient(from 210deg, #a78bfa, #60a5fa, #fbbf24, #a78bfa);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.8);
+      font-size: 11px;
+    }
+
+    .logo-mark {
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: #e5e7ff;
+    }
+
+    .logo-mark span {
+      color: var(--accent);
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .pill-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.08);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: #bbf7d0;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .dot.pulse {
+      animation: pulse 1.9s infinite;
+    }
+
+    .title-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .title-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--muted);
+      transition: all var(--transition-fast);
+      background: radial-gradient(circle at top, #1f2937 0, #020617 90%);
+    }
+
+    .title-btn:hover {
+      color: var(--text);
+      border-color: rgba(248, 250, 252, 0.5);
+    }
+
+    .title-btn.danger:hover {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.7);
+      background: rgba(127, 29, 29, 0.5);
+    }
+
+    /* Nav */
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px 8px;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.85);
+      background: radial-gradient(circle at top left, #0b1020 0, #020308 80%);
+    }
+
+    .nav-group {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(14px);
+    }
+
+    .nav-tab {
+      border-radius: 999px;
+      padding: 5px 14px 6px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      transition: all var(--transition-fast);
+      border: 1px solid transparent;
+      background: transparent;
+    }
+
+    .nav-tab:hover:not(.active) {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    .nav-tab.active {
+      background: radial-gradient(circle at top left, #a78bfa, #60a5fa);
+      color: #020617;
+      border-color: rgba(15, 23, 42, 0.4);
+      box-shadow: 0 6px 25px rgba(37, 99, 235, 0.45);
+    }
+
+    .nav-spacer {
+      flex: 1;
+    }
+
+    .session-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(75, 85, 99, 0.8);
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .session-chip strong {
+      color: #e5e7eb;
+      letter-spacing: 0.06em;
+    }
+
+    /* ───────────────────────── PANELS ───────────────────────── */
+    .panels {
+      flex: 1;
+      overflow: hidden auto;
+      padding: 18px 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .panel {
+      display: none;
+      padding-bottom: 6px;
+    }
+
+    .panel.active {
+      display: block;
+      animation: panelIn 260ms ease-out;
+    }
+
+    .sec-label {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+      margin-top: 6px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card {
+      background: radial-gradient(circle at top left, #151726, #050712);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+    }
+
+    .card-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-family: var(--mono);
+    }
+
+    .card-value {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .card-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Vibe presets */
+    .vibe-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .vibe-btn {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      padding: 11px 8px 10px;
+      text-align: center;
+      cursor: pointer;
+      background: radial-gradient(circle at top, #111827, #020617);
+      transition: all var(--transition-fast);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .vibe-btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top, rgba(255, 255, 255, 0.09), transparent 58%);
+      opacity: 0;
+      transition: opacity 220ms ease-out;
+    }
+
+    .vibe-btn:hover::before {
+      opacity: 1;
+    }
+
+    .vibe-btn:hover {
+      border-color: rgba(148, 163, 184, 0.6);
+      transform: translateY(-1px);
+    }
+
+    .vibe-btn.active {
+      border-color: var(--accent-col, var(--accent));
+      background: radial-gradient(
+        circle at top left,
+        var(--accent-col, var(--accent-soft-2)),
+        #020617
+      );
+      box-shadow: 0 0 0 1px var(--accent-col, var(--accent)) inset,
+        0 0 35px rgba(167, 139, 250, 0.32);
+    }
+
+    .vibe-btn .icon {
+      font-size: 20px;
+      margin-bottom: 4px;
+    }
+
+    .vibe-btn .label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .vibe-btn .sub {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    /* Toggles */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(31, 41, 55, 0.9);
+    }
+
+    .toggle-row:last-child {
+      border-bottom: none;
+    }
+
+    .toggle-label {
+      font-size: 13px;
+    }
+
+    .toggle-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .sl {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.3);
+      transition: background var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .sl::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      top: 3px;
+      left: 3px;
+      transition: transform var(--transition-fast), background var(--transition-fast);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.7);
+    }
+
+    .toggle input:checked + .sl {
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.78);
+    }
+
+    .toggle input:checked + .sl::before {
+      transform: translateX(16px);
+      background: #f9fafb;
+    }
+
+    /* Sliders */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(31, 41, 55, 0.9);
+    }
+
+    .slider-row:last-child {
+      border-bottom: none;
+    }
+
+    .slider-row label {
+      width: 96px;
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .slider-val {
+      font-size: 11px;
+      font-family: var(--mono);
+      min-width: 40px;
+      text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      height: 4px;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.8);
+      cursor: pointer;
+      margin-top: -5px;
+    }
+
+    /* Backdrop preview */
+    .preview-bar {
+      background: radial-gradient(circle at top left, #171827, #050610);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .preview-thumb {
+      width: 56px;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background-size: cover;
+      background-position: center;
+      flex-shrink: 0;
+    }
+
+    .preview-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .preview-meta {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-top: 2px;
+    }
+
+    .temp-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 0 6px;
+    }
+
+    .temp-swatch {
+      width: 48px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+    }
+
+    /* Big primary button */
+    .big-btn {
+      width: 100%;
+      margin-top: 6px;
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(135deg, #a855f7, #60a5fa);
+      color: #020617;
+      border: 1px solid rgba(15, 23, 42, 0.9);
+      box-shadow: 0 18px 55px rgba(79, 70, 229, 0.8);
+      transition: transform 140ms ease-out, box-shadow 140ms ease-out, opacity 140ms;
+    }
+
+    .big-btn:hover {
+      opacity: 0.95;
+      transform: translateY(-1px);
+    }
+
+    .big-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 8px 30px rgba(79, 70, 229, 0.6);
+    }
+
+    /* Sonic track list */
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at top left, #111827, #020617);
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .track-item:hover {
+      border-color: rgba(148, 163, 184, 0.55);
+    }
+
+    .track-item.playing {
+      border-color: var(--accent);
+      background: radial-gradient(circle at top left, rgba(167, 139, 250, 0.14), #020617);
+      box-shadow: 0 12px 40px rgba(129, 140, 248, 0.6);
+    }
+
+    .track-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 16px;
+    }
+
+    .track-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .track-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .track-cat {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .track-dur {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .play-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: all var(--transition-fast);
+    }
+
+    .track-item.playing .play-icon {
+      background: var(--accent);
+      color: #020617;
+      border-color: var(--accent);
+    }
+
+    /* Binaural buttons */
+    .binaural-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .bw-btn {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at top left, #111827, #020617);
+      padding: 9px 11px;
+      text-align: left;
+      transition: all var(--transition-fast);
+      cursor: pointer;
+    }
+
+    .bw-btn:hover {
+      border-color: rgba(96, 165, 250, 0.72);
+    }
+
+    .bw-btn.active {
+      border-color: #60a5fa;
+      background: radial-gradient(circle at top left, rgba(96, 165, 250, 0.16), #020617);
+      box-shadow: 0 12px 36px rgba(56, 189, 248, 0.3);
+    }
+
+    .bw-name {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .bw-hz {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    /* Process list */
+    .process-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .proc-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at left, #111827, #020617);
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .proc-name {
+      flex: 1;
+    }
+
+    .proc-status {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .proc-blocked {
+      background: rgba(248, 113, 113, 0.12);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.5);
+    }
+
+    .proc-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--danger);
+      animation: pulse 1.6s infinite;
+    }
+
+    /* Add rows */
+    .add-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .add-row input {
+      flex: 1;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      padding: 8px 11px;
+      background: radial-gradient(circle at top left, #020617, #020617);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .add-row input:focus {
+      border-color: rgba(167, 139, 250, 0.8);
+      box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.4);
+    }
+
+    .add-row input::placeholder {
+      color: var(--muted);
+    }
+
+    .btn {
+      border-radius: var(--radius-md);
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(129, 140, 248, 0.6);
+      transition: all var(--transition-fast);
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(129, 140, 248, 0.18);
+      color: #e5e7eb;
+    }
+
+    /* Analytics */
+    .week-bar-wrap {
+      background: radial-gradient(circle at top left, #151826, #020617);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      padding: 13px 15px;
+      margin-bottom: 10px;
+    }
+
+    .week-title {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-bottom: 10px;
+    }
+
+    .analytics-bar {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      height: 76px;
+      margin-bottom: 8px;
+    }
+
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .bar-fill {
+      width: 100%;
+      border-radius: 4px 4px 0 0;
+      min-height: 4px;
+      transition: height 0.35s ease-out;
+    }
+
+    .bar-label {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+    }
+
+    /* Guardian pills & books */
+    .mode-pills {
+      display: inline-flex;
+      gap: 4px;
+      border-radius: 999px;
+      padding: 4px;
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at top left, #020617, #020617);
+      margin-bottom: 12px;
+    }
+
+    .mpill {
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      transition: all var(--transition-fast);
+      background: transparent;
+    }
+
+    .mpill:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.12);
+    }
+
+    .mpill.active {
+      background: linear-gradient(135deg, #facc6b, #e5b94a);
+      color: #1f2933;
+      box-shadow: 0 12px 32px rgba(234, 179, 8, 0.7);
+    }
+
+    .book-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .book-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at left, #111827, #020617);
+      font-size: 12px;
+    }
+
+    .book-spine {
+      width: 5px;
+      height: 30px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .book-title {
+      flex: 1;
+      font-weight: 500;
+    }
+
+    .book-remove {
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: color var(--transition-fast);
+    }
+
+    .book-remove:hover {
+      color: var(--danger);
+    }
+
+    /* Log viewer */
+    .log-viewer {
+      background: radial-gradient(circle at top left, #020617, #000000);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      padding: 12px 13px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.7;
+      max-height: 240px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .log-info {
+      color: var(--muted);
+    }
+
+    .log-warn {
+      color: var(--warn);
+    }
+
+    .log-err {
+      color: var(--danger);
+    }
+
+    /* Session timer */
+    .session-timer {
+      font-size: 32px;
+      font-weight: 700;
+      font-family: var(--mono);
+      letter-spacing: 0.12em;
+    }
+
+    /* Notify badge */
+    .notify-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      background: rgba(127, 29, 29, 0.4);
+      font-size: 11px;
+      font-family: var(--mono);
+      color: #fecaca;
+      margin-bottom: 8px;
+    }
+
+    .notify-badge.visible {
+      display: flex;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      padding: 9px 13px;
+      border-radius: var(--radius-md);
+      background: radial-gradient(circle at top left, #111827, #020617);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 180ms ease-out, transform 180ms ease-out;
+      z-index: 9999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Loading veil (first state) */
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      background: radial-gradient(circle at top, #020617 0, #000 70%);
+      z-index: 9000;
+      transition: opacity 260ms ease-out;
+      pointer-events: auto;
+    }
+
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-logo {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #e5e7ff;
+    }
+
+    .loading-logo span {
+      color: var(--accent);
+    }
+
+    .loader-dots {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .loader-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      opacity: 0.2;
+      animation: pulse 1.4s infinite;
+    }
+
+    .loader-dots span:nth-child(2) {
+      animation-delay: 0.18s;
+    }
+
+    .loader-dots span:nth-child(3) {
+      animation-delay: 0.36s;
+    }
+
+    /* Responsive basics */
+    @media (max-width: 900px) {
+      .app {
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .vibe-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .titlebar,
+      .nav {
+        padding-inline: 10px;
+      }
+
+      .session-chip {
+        display: none;
+      }
+    }
+
+    @keyframes panelIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes pulse {
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      50% {
+        opacity: 0.35;
+        transform: scale(0.85);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Loading veil -->
+  <div id="loading">
+    <div class="loading-logo">
+      <div class="logo-chip">✦</div>
+      <div>VI<span>BE</span></div>
+    </div>
+    <div style="font-size:11px;color:#9ca3af;font-family:var(--mono);">
+      Linking frontend ↔ Sonic · Chameleon · Sentinel · Guardian…
+    </div>
+    <div class="loader-dots">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <div class="logo-chip">✦</div>
+        <div class="logo-mark">VI<span>BE</span></div>
+      </div>
+      <div class="titlebar-right">
+        <div id="vibe-pill" class="pill-live">
+          <span class="dot pulse"></span>
+          <span id="status-mode">FOCUS</span>
+        </div>
+        <div class="title-actions">
+          <button class="title-btn" title="Toggle mute" onclick="toggleMuteFromTitle()">
+            🔈
+          </button>
+          <button class="title-btn danger" title="Quit Vibe" onclick="quitApp()">
+            ✕
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Nav -->
+    <nav class="nav">
+      <div class="nav-group">
+        <button class="nav-tab active" data-tab="chameleon" onclick="switchTab('chameleon', this)">
+          Chameleon
+        </button>
+        <button class="nav-tab" data-tab="sonic" onclick="switchTab('sonic', this)">
+          Sonic
+        </button>
+        <button class="nav-tab" data-tab="sentinel" onclick="switchTab('sentinel', this)">
+          Sentinel
+        </button>
+        <button class="nav-tab" data-tab="guardian" onclick="switchTab('guardian', this)">
+          Guardian
+        </button>
+        <button class="nav-tab" data-tab="log" onclick="switchTab('log', this)">
+          Log
+        </button>
+      </div>
+      <div class="nav-spacer"></div>
+      <div class="session-chip">
+        <span>Session</span>
+        <strong id="session-clock">00:00:00</strong>
+      </div>
+    </nav>
+
+    <!-- Panels -->
+    <main class="panels">
+      <!-- ─────────── CHAMELEON ─────────── -->
+      <section id="panel-chameleon" class="panel active">
+        <div class="sec-label">Select vibe preset</div>
+        <div class="vibe-grid" id="vibe-grid">
+          <div
+            class="vibe-btn"
+            data-vibe="Focus"
+            style="--accent-col:#a78bfa"
+            onclick="setVibe('Focus')"
+          >
+            <div class="icon">🎯</div>
+            <div class="label">Focus</div>
+            <div class="sub">Deep work</div>
+          </div>
+          <div
+            class="vibe-btn"
+            data-vibe="Chill"
+            style="--accent-col:#60a5fa"
+            onclick="setVibe('Chill')"
+          >
+            <div class="icon">🌊</div>
+            <div class="label">Chill</div>
+            <div class="sub">Soft flow</div>
+          </div>
+          <div
+            class="vibe-btn"
+            data-vibe="Happy"
+            style="--accent-col:#fbbf24"
+            onclick="setVibe('Happy')"
+          >
+            <div class="icon">☀️</div>
+            <div class="label">Happy</div>
+            <div class="sub">Upbeat energy</div>
+          </div>
+          <div
+            class="vibe-btn"
+            data-vibe="Stress"
+            style="--accent-col:#f97373"
+            onclick="setVibe('Stress')"
+          >
+            <div class="icon">⚡</div>
+            <div class="label">Stress</div>
+            <div class="sub">Wind down</div>
+          </div>
+          <div
+            class="vibe-btn"
+            data-vibe="Sleep"
+            style="--accent-col:#34d399"
+            onclick="setVibe('Sleep')"
+          >
+            <div class="icon">🌙</div>
+            <div class="label">Sleep</div>
+            <div class="sub">Night shift</div>
+          </div>
+        </div>
+
+        <div class="sec-label">Active backdrop</div>
+        <div class="preview-bar">
+          <div
+            class="preview-thumb"
+            id="backdrop-thumb"
+            style="background:linear-gradient(135deg,#1a0a3c,#0a0220)"
+          ></div>
+          <div>
+            <div class="preview-name" id="backdrop-name">
+              Rainy Library — 4K Dynamic
+            </div>
+            <div class="preview-meta" id="backdrop-meta">
+              Lively Wallpaper · 3840×2160 · Looping
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sec-label">System colour sync</div>
+            <div class="card">
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Dark / light mode</div>
+                  <div class="toggle-sub">Toggle Windows theme</div>
+                </div>
+                <label class="toggle">
+                  <input id="tog-dark" type="checkbox" onchange="setDarkMode(this.checked)" />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Accent colour sync</div>
+                  <div class="toggle-sub">Folders, taskbar, highlights</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-accent"
+                    type="checkbox"
+                    checked
+                    onchange="setAccentSync(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Taskbar blur</div>
+                  <div class="toggle-sub">Mica / acrylic transparency</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-taskbar"
+                    type="checkbox"
+                    checked
+                    onchange="setTaskbarBlur(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">Blue light mitigation</div>
+            <div class="card">
+              <div class="temp-row">
+                <div
+                  class="temp-swatch"
+                  id="temp-swatch"
+                  style="background:linear-gradient(90deg,#ffe0a0,#fff2d6)"
+                ></div>
+                <div>
+                  <div style="font-size:11px;color:var(--muted)">Screen temperature</div>
+                  <div style="font-size:14px;font-weight:500" id="temp-display">
+                    4200 K — Warm
+                  </div>
+                </div>
+              </div>
+              <div class="slider-row" style="border-bottom:none;padding-top:4px">
+                <label>Temperature</label>
+                <input
+                  id="temp-slider"
+                  type="range"
+                  min="2700"
+                  max="6500"
+                  step="100"
+                  value="4200"
+                  oninput="updateTempUI(this.value)"
+                  onchange="setTemperature(parseInt(this.value,10))"
+                />
+                <span class="slider-val" id="temp-val">4200K</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button class="big-btn" onclick="applyCurrentVibe()">Apply vibe to system ✦</button>
+      </section>
+
+      <!-- ─────────── SONIC ─────────── -->
+      <section id="panel-sonic" class="panel">
+        <div class="sec-label">
+          Mood playlist — <span id="sonic-vibe-label" style="color:var(--accent)">Focus</span>
+        </div>
+
+        <!-- Dynamic track list — rendered by renderTrackList() from Python state -->
+        <!-- Now-playing bar + skip button -->
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+          <button class="btn" onclick="skipTrack()" style="padding:7px 14px;font-size:11px;flex-shrink:0;">
+            ⏭&nbsp;Skip
+          </button>
+          <div id="now-playing-bar" style="
+            flex:1; padding:7px 12px; border-radius:var(--radius-md);
+            border:1px solid var(--border);
+            background:radial-gradient(circle at top left,#111827,#020617);
+            font-size:11px; font-family:var(--mono); color:var(--muted);
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            Waiting for backend…
+          </div>
+        </div>
+        <!-- Track rows injected here by JS -->
+        <div id="track-list" class="track-list"></div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sec-label">Binaural layer</div>
+            <div class="binaural-grid">
+              <button class="bw-btn active" data-wave="alpha" onclick="setBinaural('alpha', this)">
+                <div class="bw-name">Alpha waves</div>
+                <div class="bw-hz">8–13 Hz · calm focus</div>
+              </button>
+              <button class="bw-btn" data-wave="beta" onclick="setBinaural('beta', this)">
+                <div class="bw-name">Beta waves</div>
+                <div class="bw-hz">13–30 Hz · alert</div>
+              </button>
+              <button class="bw-btn" data-wave="theta" onclick="setBinaural('theta', this)">
+                <div class="bw-name">Theta waves</div>
+                <div class="bw-hz">4–8 Hz · deep relax</div>
+              </button>
+              <button class="bw-btn" data-wave="delta" onclick="setBinaural('delta', this)">
+                <div class="bw-name">Delta waves</div>
+                <div class="bw-hz">0.5–4 Hz · sleep</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">Mixer</div>
+            <div class="card">
+              <div class="slider-row">
+                <label>Music</label>
+                <input
+                  id="sl-music"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="65"
+                  oninput="updateSliderLabel(this)"
+                  onchange="sendVolume()"
+                />
+                <span class="slider-val">65%</span>
+              </div>
+              <div class="slider-row">
+                <label>Binaural</label>
+                <input
+                  id="sl-binaural"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="20"
+                  oninput="updateSliderLabel(this)"
+                  onchange="sendVolume()"
+                />
+                <span class="slider-val">20%</span>
+              </div>
+              <div class="slider-row">
+                <label>Ambient</label>
+                <input
+                  id="sl-ambient"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="40"
+                  oninput="updateSliderLabel(this)"
+                  onchange="sendVolume()"
+                />
+                <span class="slider-val">40%</span>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Mute all</div>
+                  <div class="toggle-sub">Master silence</div>
+                </div>
+                <label class="toggle">
+                  <input id="tog-mute" type="checkbox" onchange="setMute(this.checked)" />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Infinite loop</div>
+                  <div class="toggle-sub">Seamless ambience</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-loop"
+                    type="checkbox"
+                    checked
+                    onchange="setInfiniteLoop(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SENTINEL ─────────── -->
+      <section id="panel-sentinel" class="panel">
+        <div class="grid-2" style="margin-bottom: 12px">
+          <div class="card">
+            <div class="card-label">Session time</div>
+            <div class="card-value session-timer" id="sentinel-clock">00:00:00</div>
+            <div class="card-sub" id="sentinel-vibe-sub">Focus · active</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Intercepts this session</div>
+            <div class="card-value" id="intercept-count">0</div>
+            <div class="card-sub" id="oath-count-sub">Oaths: 0</div>
+          </div>
+        </div>
+
+        <div class="sec-label">Process watchdog</div>
+        <div id="notify-badge" class="notify-badge">
+          ⚠ <span id="notify-text">Blocked process detected recently</span>
+        </div>
+        <div class="add-row">
+          <input
+            id="proc-input"
+            type="text"
+            placeholder="Add process to block (e.g. Discord.exe)"
+          />
+          <button class="btn" onclick="addProc()">+ Block</button>
+        </div>
+        <div class="process-list" id="proc-list"></div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sec-label">Focus modes</div>
+            <div class="card">
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Do not disturb</div>
+                  <div class="toggle-sub">Windows Focus Assist</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-dnd"
+                    type="checkbox"
+                    onchange="setDnd(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Hide taskbar</div>
+                  <div class="toggle-sub">Remove visual clutter</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-hide"
+                    type="checkbox"
+                    onchange="setHideTaskbar(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Kill on detection</div>
+                  <div class="toggle-sub">Auto‑close blocked apps</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-kill"
+                    type="checkbox"
+                    onchange="setKillOnDetect(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">Weekly analytics</div>
+            <div class="week-bar-wrap">
+              <div class="week-title">Time per vibe (hrs) — this week</div>
+              <div class="analytics-bar" id="analytics-bar"></div>
+              <div class="legend-row">
+                <div class="legend-item">
+                  <div class="legend-dot" style="background:#a78bfa"></div>
+                  Focus
+                </div>
+                <div class="legend-item">
+                  <div class="legend-dot" style="background:#60a5fa"></div>
+                  Chill
+                </div>
+                <div class="legend-item">
+                  <div class="legend-dot" style="background:#fbbf24"></div>
+                  Happy
+                </div>
+                <div class="legend-item">
+                  <div class="legend-dot" style="background:#f97373"></div>
+                  Stress
+                </div>
+                <div class="legend-item">
+                  <div class="legend-dot" style="background:#34d399"></div>
+                  Sleep
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-label">Top vibe this week</div>
+              <div
+                class="card-value"
+                id="top-vibe"
+                style="font-size:16px;color:#a78bfa"
+              >
+                —
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── GUARDIAN ─────────── -->
+      <section id="panel-guardian" class="panel">
+        <div class="sec-label">Intervention mode</div>
+        <div class="mode-pills" id="mode-pills">
+          <button class="mpill active" data-mode="gentle" onclick="setGuardianMode('gentle', this)">
+            Gentle
+          </button>
+          <button class="mpill" data-mode="firm" onclick="setGuardianMode('firm', this)">
+            Firm
+          </button>
+          <button class="mpill" data-mode="oath" onclick="setGuardianMode('oath', this)">
+            Oath
+          </button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sec-label">Literary sources</div>
+            <div id="book-list" class="book-list"></div>
+            <div class="add-row">
+              <input id="book-input" type="text" placeholder="Add book title…" />
+              <button class="btn" onclick="addBook()">+ Add</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">Triggers</div>
+            <div class="card">
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Guardian enabled</div>
+                  <div class="toggle-sub">Master on / off</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-guardian"
+                    type="checkbox"
+                    onchange="setGuardianEnabled(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Ambient reminders</div>
+                  <div class="toggle-sub">Soft quote every N minutes</div>
+                </div>
+                <label class="toggle">
+                  <input
+                    id="tog-ambient-rem"
+                    type="checkbox"
+                    checked
+                    onchange="setAmbientReminders(this.checked)"
+                  />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="slider-row" style="border-bottom:none">
+                <label>Reminder offset</label>
+                <input
+                  id="sl-ambient-min"
+                  type="range"
+                  min="10"
+                  max="90"
+                  step="5"
+                  value="45"
+                  oninput="updateSliderLabel(this)"
+                  onchange="setAmbientMinutes(parseInt(this.value,10))"
+                />
+                <span class="slider-val">45m</span>
+              </div>
+            </div>
+
+            <div class="sec-label" style="margin-top: 14px">This session</div>
+            <div class="grid-3" style="margin-bottom: 0">
+              <div class="card">
+                <div class="card-value" id="g-intercepts">0</div>
+                <div class="card-sub">intercepts</div>
+              </div>
+              <div class="card">
+                <div class="card-value" id="g-oaths">0</div>
+                <div class="card-sub">oaths taken</div>
+              </div>
+              <div class="card">
+                <div class="card-value" id="g-stayed">—</div>
+                <div class="card-sub">unlocks</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── LOG ─────────── -->
+      <section id="panel-log" class="panel">
+        <div
+          style="
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+          "
+        >
+          <div class="sec-label" style="margin-bottom: 0">Live log — vibe.log</div>
+          <button
+            class="btn"
+            style="background:transparent;color:var(--muted);border-color:var(--border)"
+            onclick="refreshLog()"
+          >
+            Refresh
+          </button>
+        </div>
+        <div id="log-viewer" class="log-viewer">Waiting for backend…</div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Global state snapshot from Python
+    let vibeState = {};
+    let firstStateReceived = false;
+    let toastTimer = null;
+
+    const VIBE_COLOURS = {
+      Focus: "#a78bfa",
+      Chill: "#60a5fa",
+      Happy: "#fbbf24",
+      Stress: "#f97373",
+      Sleep: "#34d399",
+    };
+
+    // Backdrop presets purely for UI
+    const BACKDROPS = {
+      Focus: {
+        name: "Rainy Library — 4K Dynamic",
+        meta: "Lively Wallpaper · 3840×2160 · Looping",
+        bg: "linear-gradient(135deg,#1a0a3c,#0a0220)",
+      },
+      Chill: {
+        name: "Ocean Horizon — Dusk",
+        meta: "Lively Wallpaper · 3840×2160",
+        bg: "linear-gradient(135deg,#081a3c,#02101f)",
+      },
+      Happy: {
+        name: "Golden Hour City",
+        meta: "Windows wallpaper · 2560×1440",
+        bg: "linear-gradient(135deg,#3c2a00,#1a1000)",
+      },
+      Stress: {
+        name: "Amber Ember Glow",
+        meta: "Static · warm dark",
+        bg: "linear-gradient(135deg,#3c0000,#1a0800)",
+      },
+      Sleep: {
+        name: "Moving Galaxy — 4K",
+        meta: "Lively Wallpaper · 3840×2160",
+        bg: "linear-gradient(135deg,#000820,#000010)",
+      },
+    };
+
+    // Python will call this from VibeAPI._start_push_loop via evaluate_js
+    window.__vibeStateUpdate = function (snapshot) {
+      vibeState = snapshot || {};
+      applyState(snapshot || {});
+      if (!firstStateReceived) {
+        firstStateReceived = true;
+        hideLoading();
+      }
+    };
+
+    // pywebview ready: fetch initial state in case push hasn't fired yet
+    window.addEventListener("pywebviewready", () => {
+      if (window.pywebview?.api?.get_state) {
+        window.pywebview.api
+          .get_state()
+          .then((s) => {
+            if (s) {
+              vibeState = s;
+              applyState(s);
+              hideLoading();
+              firstStateReceived = true;
+              refreshWeekly();
+              refreshLog();
+            }
+          })
+          .catch(() => {
+            // will be updated by push later
+          });
+      }
+    });
+
+    function hideLoading() {
+      const veil = document.getElementById("loading");
+      if (veil) veil.classList.add("hidden");
+    }
+
+    // ───────────────── applyState (Python → UI) ─────────────────
+    function applyState(s) {
+      if (!s) return;
+
+      // Header vibe
+      const vibe = s.currentVibe || "Focus";
+      document.getElementById("status-mode").textContent = vibe.toUpperCase();
+      const chip = document.getElementById("vibe-pill");
+      if (chip) chip.style.borderColor = (VIBE_COLOURS[vibe] || "#a78bfa") + "55";
+
+      // Vibe buttons
+      document.querySelectorAll(".vibe-btn[data-vibe]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.vibe === vibe);
+      });
+
+      // Clocks
+      const t = s.sessionElapsed || "00:00:00";
+      document.getElementById("session-clock").textContent = t;
+      document.getElementById("sentinel-clock").textContent = t;
+      document.getElementById("sentinel-vibe-sub").textContent =
+        vibe + " · " + (s.running ? "active" : "paused");
+
+      // Sonic
+      document.getElementById("sonic-vibe-label").textContent = vibe;
+      renderTrackList(s.currentTrack ?? null);
+
+      // Intercepts / oaths
+      document.getElementById("intercept-count").textContent =
+        s.interceptCount ?? 0;
+      document.getElementById("oath-count-sub").textContent =
+        "Oaths: " + (s.oathCount ?? 0);
+      document.getElementById("g-intercepts").textContent = s.interceptCount ?? 0;
+      document.getElementById("g-oaths").textContent = s.oathCount ?? 0;
+
+      // Basic toggles
+      setToggle("tog-mute", s.muted);
+      setToggle("tog-loop", s.infiniteLoop);
+      setToggle("tog-dnd", s.dndEnabled);
+      setToggle("tog-hide", s.hideTaskbar);
+      setToggle("tog-kill", s.killOnDetect);
+      setToggle("tog-dark", s.darkMode);
+      setToggle("tog-accent", s.accentSync);
+      setToggle("tog-taskbar", s.taskbarBlur);
+      setToggle("tog-guardian", s.guardianEnabled);
+
+      // Temperature
+      const temp = s.screenTempK ?? 4200;
+      const slider = document.getElementById("temp-slider");
+      if (slider && !slider.matches(":active")) {
+        slider.value = temp;
+      }
+      updateTempUI(temp);
+
+      // Volumes (avoid overriding while dragging)
+      setSliderIfIdle("sl-music", Math.round((s.musicVolume ?? 0.65) * 100));
+      setSliderIfIdle(
+        "sl-binaural",
+        Math.round((s.binauralVolume ?? 0.2) * 100)
+      );
+      setSliderIfIdle("sl-ambient", Math.round((s.ambientVolume ?? 0.4) * 100));
+
+      // Binaural wave
+      document.querySelectorAll(".bw-btn[data-wave]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.wave === s.binauralWave);
+      });
+
+      // Guardian mode
+      document.querySelectorAll(".mpill[data-mode]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === s.guardianMode);
+      });
+
+      // Ambient reminder slider
+      const remMin = s.ambientReminderMin ?? 45;
+      const remSlider = document.getElementById("sl-ambient-min");
+      if (remSlider && !remSlider.matches(":active")) {
+        remSlider.value = remMin;
+        const lab = remSlider.nextElementSibling;
+        if (lab && lab.classList.contains("slider-val")) {
+          lab.textContent = remMin + "m";
+        }
+      }
+
+      // Blocked processes + books
+      renderProcList(s.blockedProcesses || []);
+      renderBookList(s.selectedBooks || []);
+
+      // Backdrop
+      updateBackdrop(vibe);
+
+      // Notify sentinel badge
+      const notif = document.getElementById("notify-badge");
+      if (notif) {
+        notif.classList.toggle("visible", (s.interceptCount ?? 0) > 0);
+      }
+    }
+
+    function setToggle(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!value;
+    }
+
+    function setSliderIfIdle(id, val) {
+      const el = document.getElementById(id);
+      if (!el || el.matches(":active")) return;
+      el.value = val;
+      const lab = el.nextElementSibling;
+      if (lab && lab.classList.contains("slider-val")) {
+        lab.textContent = id === "sl-ambient-min" ? val + "m" : val + "%";
+      }
+    }
+
+    // ───────────────── pywebview API helpers ─────────────────
+    function apiReady() {
+      return !!(window.pywebview && window.pywebview.api);
+    }
+
+    function toast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.style.borderColor = isError
+        ? "rgba(248,113,113,0.55)"
+        : "var(--border)";
+      clearTimeout(toastTimer);
+      el.classList.add("show");
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    async function safeCall(method, ...args) {
+      if (!apiReady()) {
+        console.warn("pywebview api not ready:", method);
+        return null;
+      }
+      try {
+        const fn = window.pywebview.api[method];
+        if (typeof fn !== "function") {
+          console.warn("Unknown api method:", method);
+          return null;
+        }
+        return await fn(...args);
+      } catch (err) {
+        console.error("API error:", method, err);
+        toast("Backend error: " + err, true);
+        return null;
+      }
+    }
+
+    // ───────────────── UI → API bindings ─────────────────
+    async function setVibe(vibe) {
+      // Optimistically update UI immediately — don't wait for push cycle
+      if (!vibeState) vibeState = {};
+      vibeState.currentVibe = vibe;
+      document.querySelectorAll(".vibe-btn[data-vibe]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.vibe === vibe);
+      });
+      document.getElementById("status-mode").textContent = vibe.toUpperCase();
+      const chip = document.getElementById("vibe-pill");
+      if (chip) chip.style.borderColor = (VIBE_COLOURS[vibe] || "#a78bfa") + "55";
+      document.getElementById("sonic-vibe-label").textContent = vibe;
+      updateBackdrop(vibe);
+      // Then persist to backend
+      await safeCall("set_vibe", vibe);
+      toast("Vibe → " + vibe);
+    }
+
+    async function applyCurrentVibe() {
+      const vibe = vibeState.currentVibe || "Focus";
+      await safeCall("set_vibe", vibe);
+      toast("Applied " + vibe + " to system ✦");
+    }
+
+    async function setDarkMode(dark) {
+      await safeCall("set_dark_mode", !!dark);
+    }
+
+    async function setAccentSync(enabled) {
+      await safeCall("set_accent_sync", !!enabled);
+    }
+
+    async function setTaskbarBlur(enabled) {
+      await safeCall("set_taskbar_blur", !!enabled);
+    }
+
+    async function setTemperature(kelvin) {
+      await safeCall("set_temperature", kelvin);
+    }
+
+    async function setBinaural(wave, el) {
+      document.querySelectorAll(".bw-btn").forEach((b) =>
+        b.classList.remove("active")
+      );
+      el.classList.add("active");
+      await safeCall("set_binaural_wave", wave);
+      toast("Binaural → " + wave + " waves");
+    }
+
+    async function sendVolume() {
+      const music = (document.getElementById("sl-music")?.value ?? 0) / 100;
+      const binaural =
+        (document.getElementById("sl-binaural")?.value ?? 0) / 100;
+      const ambient = (document.getElementById("sl-ambient")?.value ?? 0) / 100;
+      await safeCall("set_volume", music, binaural, ambient);
+    }
+
+    async function setMute(muted) {
+      await safeCall("set_mute", !!muted);
+    }
+
+    async function toggleMuteFromTitle() {
+      const res = await safeCall("toggle_mute");
+      if (res && typeof res.muted === "boolean") {
+        setToggle("tog-mute", res.muted);
+        toast(res.muted ? "Muted ✖" : "Unmuted ✓");
+      }
+    }
+
+    async function setInfiniteLoop(enabled) {
+      await safeCall("set_infinite_loop", !!enabled);
+    }
+
+    async function setDnd(enabled) {
+      await safeCall("set_dnd", !!enabled);
+    }
+
+    async function setHideTaskbar(hidden) {
+      await safeCall("set_hide_taskbar", !!hidden);
+    }
+
+    async function setKillOnDetect(enabled) {
+      await safeCall("set_kill_on_detect", !!enabled);
+    }
+
+    async function addProc() {
+      const inp = document.getElementById("proc-input");
+      if (!inp) return;
+      const raw = inp.value.trim();
+      if (!raw) return;
+      let name = raw;
+      if (!name.toLowerCase().endsWith(".exe")) name += ".exe";
+      const res = await safeCall("add_blocked_process", name);
+      if (res?.processes) {
+        renderProcList(res.processes);
+      }
+      inp.value = "";
+      toast("Blocking " + name);
+    }
+
+    async function removeProc(name) {
+      const res = await safeCall("remove_blocked_process", name);
+      if (res?.processes) {
+        renderProcList(res.processes);
+      }
+    }
+
+    async function addBook() {
+      const inp = document.getElementById("book-input");
+      if (!inp) return;
+      const title = inp.value.trim();
+      if (!title) return;
+      const res = await safeCall("add_book", title);
+      if (res?.books) {
+        renderBookList(res.books);
+      }
+      inp.value = "";
+      toast('Added "' + title + '"');
+    }
+
+    async function removeBook(title) {
+      const res = await safeCall("remove_book", title);
+      if (res?.books) {
+        renderBookList(res.books);
+      }
+    }
+
+    async function setGuardianMode(mode, btn) {
+      document.querySelectorAll(".mpill").forEach((b) =>
+        b.classList.remove("active")
+      );
+      btn.classList.add("active");
+      await safeCall("set_guardian_mode", mode);
+      toast("Guardian mode → " + mode);
+    }
+
+    async function setGuardianEnabled(enabled) {
+      await safeCall("set_guardian_enabled", !!enabled);
+    }
+
+    async function setAmbientMinutes(minutes) {
+      await safeCall("set_ambient_reminder", minutes);
+    }
+
+    function setAmbientReminders(enabled) {
+      // UI only: if turned off, we keep minutes but don't change backend flag separately
+      if (!enabled) toast("Ambient reminders paused");
+    }
+
+    async function refreshWeekly() {
+      const res = await safeCall("get_weekly_analytics");
+      if (res?.ok) {
+        renderAnalytics(res.weekly || []);
+      } else {
+        renderAnalyticsFallback();
+      }
+    }
+
+    async function refreshLog() {
+      const res = await safeCall("get_log_tail", 80);
+      const viewer = document.getElementById("log-viewer");
+      if (!viewer) return;
+      if (!res || !res.ok) {
+        viewer.textContent = "Unable to fetch log from backend.";
+        return;
+      }
+      const lines = res.lines || [];
+      viewer.innerHTML = lines
+        .map((line) => {
+          const cls = line.includes("ERROR") || line.includes("Traceback")
+            ? "log-err"
+            : line.includes("WARN")
+            ? "log-warn"
+            : "log-info";
+          return `<div class="${cls}">${escapeHtml(line)}</div>`;
+        })
+        .join("");
+      viewer.scrollTop = viewer.scrollHeight;
+    }
+
+    async function quitApp() {
+      await safeCall("quit_app");
+    }
+
+    // ───────────────── Render helpers ─────────────────
+    function renderProcList(list) {
+      const el = document.getElementById("proc-list");
+      if (!el) return;
+      el.innerHTML = (list || [])
+        .map(
+          (p) => `
+        <div class="proc-row">
+          <div class="proc-dot"></div>
+          <div class="proc-name">${escapeHtml(p)}</div>
+          <div class="proc-status proc-blocked">blocked</div>
+          <span class="book-remove" onclick="removeProc('${p.replace(/'/g, "\\'")}')">✕</span>
+        </div>`
+        )
+        .join("");
+    }
+
+    const BOOK_COLOURS = ["#7c5c2a", "#5a3a6e", "#2a4a6e", "#2a5a3a", "#7c3a3a", "#5a7c3a"];
+
+    function renderBookList(books) {
+      const el = document.getElementById("book-list");
+      if (!el) return;
+      el.innerHTML = (books || [])
+        .map((b, i) => {
+          const color = BOOK_COLOURS[i % BOOK_COLOURS.length];
+          const safe = b.replace(/'/g, "\\'");
+          return `
+        <div class="book-row">
+          <div class="book-spine" style="background:${color}"></div>
+          <div class="book-title">${escapeHtml(b)}</div>
+          <span class="book-remove" onclick="removeBook('${safe}')">✕</span>
+        </div>`;
+        })
+        .join("");
+    }
+
+    function updateBackdrop(vibe) {
+      const data = BACKDROPS[vibe] || BACKDROPS.Focus;
+      const thumb = document.getElementById("backdrop-thumb");
+      const name = document.getElementById("backdrop-name");
+      const meta = document.getElementById("backdrop-meta");
+      if (thumb) thumb.style.background = data.bg;
+      if (name) name.textContent = data.name;
+      if (meta) meta.textContent = data.meta;
+    }
+
+    function updateTempUI(val) {
+      val = parseInt(val, 10);
+      document.getElementById("temp-val").textContent = val + "K";
+      let label, bg;
+      if (val < 3500) {
+        label = "Very warm";
+        bg = "linear-gradient(90deg,#ffb347,#ffd580)";
+      } else if (val < 4500) {
+        label = "Warm";
+        bg = "linear-gradient(90deg,#ffe0a0,#fff2d6)";
+      } else if (val < 5500) {
+        label = "Neutral";
+        bg = "linear-gradient(90deg,#fff8f0,#fffaf5)";
+      } else {
+        label = "Cool blue";
+        bg = "linear-gradient(90deg,#e8f4ff,#cce8ff)";
+      }
+      document.getElementById("temp-display").textContent = val + " K — " + label;
+      document.getElementById("temp-swatch").style.background = bg;
+    }
+
+    function updateSliderLabel(input) {
+      const val = parseInt(input.value, 10);
+      const lab = input.nextElementSibling;
+      if (!lab || !lab.classList.contains("slider-val")) return;
+      if (input.id === "sl-ambient-min") lab.textContent = val + "m";
+      else lab.textContent = val + "%";
+    }
+
+    function renderAnalytics(weekly) {
+      const bar = document.getElementById("analytics-bar");
+      if (!bar) return;
+      if (!weekly.length) {
+        bar.innerHTML =
+          '<div style="font-size:11px;font-family:var(--mono);color:var(--muted);">No data yet — keep vibing.</div>';
+        return;
+      }
+      const maxMinutes = Math.max(...weekly.map((r) => r.minutes || 0), 1);
+      bar.innerHTML = weekly
+        .map((row) => {
+          const mins = row.minutes || 0;
+          const hrs = mins / 60;
+          const height = Math.max(6, Math.round((mins / maxMinutes) * 70));
+          const col = VIBE_COLOURS[row.vibe] || "#a78bfa";
+          return `
+        <div class="bar-col">
+          <div class="bar-fill" style="height:${height}px;background:${col}"></div>
+          <div class="bar-label">${row.vibe.slice(0, 3)}</div>
+        </div>`;
+        })
+        .join("");
+
+      const top = weekly.slice().sort((a, b) => (b.minutes || 0) - (a.minutes || 0))[0];
+      if (top) {
+        const hrs = ((top.minutes || 0) / 60).toFixed(1);
+        const tv = document.getElementById("top-vibe");
+        tv.textContent = `${top.vibe} — ${hrs}h`;
+        tv.style.color = VIBE_COLOURS[top.vibe] || "#a78bfa";
+      }
+    }
+
+    function renderAnalyticsFallback() {
+      const bar = document.getElementById("analytics-bar");
+      if (!bar) return;
+      const placeholder = [
+        { vibe: "Focus", h: 60 },
+        { vibe: "Chill", h: 32 },
+        { vibe: "Happy", h: 22 },
+        { vibe: "Sleep", h: 42 },
+      ];
+      bar.innerHTML = placeholder
+        .map(
+          ({ vibe, h }) =>
+            `<div class="bar-col"><div class="bar-fill" style="height:${h}px;background:${
+              VIBE_COLOURS[vibe]
+            }"></div><div class="bar-label">${vibe.slice(0, 3)}</div></div>`
+        )
+        .join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    // ───────────────── Nav ─────────────────
+    function switchTab(id, btn) {
+      document.querySelectorAll(".panel").forEach((p) =>
+        p.classList.remove("active")
+      );
+      document
+        .querySelectorAll(".nav-tab")
+        .forEach((t) => t.classList.remove("active"));
+      const panel = document.getElementById("panel-" + id);
+      if (panel) panel.classList.add("active");
+      if (btn) btn.classList.add("active");
+      if (id === "sentinel") refreshWeekly();
+      if (id === "log") refreshLog();
+    }
+
+    // Initial placeholders
+    renderAnalyticsFallback();
+  
+    // ── Sonic dynamic track list ─────────────────────────────────────────────
+
+    function renderTrackList(currentTrack) {
+      const list = document.getElementById("track-list");
+      const bar  = document.getElementById("now-playing-bar");
+      if (!list) return;
+
+      if (!currentTrack) {
+        list.innerHTML = `
+          <div class="track-item" style="opacity:0.5;cursor:default;">
+            <div class="track-icon" style="background:#1a1435">🎵</div>
+            <div class="track-info">
+              <div class="track-name">No music files found</div>
+              <div class="track-cat" style="font-family:var(--mono)">
+                Add .mp3 / .wav files to assets/audio/music/&lt;vibe&gt;/
+              </div>
+            </div>
+          </div>`;
+        if (bar) bar.textContent = "No music folder — add files to assets/audio/music/<vibe>/";
+        return;
+      }
+
+      const vibe = vibeState?.currentVibe ?? "";
+      list.innerHTML = `
+        <div class="track-item playing">
+          <div class="track-icon" style="background:#1f1435">🎵</div>
+          <div class="track-info">
+            <div class="track-name">${escapeHtml(currentTrack)}</div>
+            <div class="track-cat" style="font-family:var(--mono)">
+              ${escapeHtml(vibe)} playlist
+            </div>
+          </div>
+          <div class="play-icon" style="background:var(--accent);color:#020617;border-color:var(--accent)">▶</div>
+        </div>`;
+      if (bar) bar.textContent = "▶  " + currentTrack;
+    }
+
+    async function skipTrack() {
+      const res = await safeCall("skip_track");
+      if (res?.ok) toast("Skipping track…");
+    }
+
+</script>
+</body>
+</html>
