@@ -1,0 +1,46 @@
+"""Interface every desktop backend implements.
+
+Services never touch the desktop directly; they call these methods so that
+the Cinnamon backend and the dry-run backend are interchangeable.
+"""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import Any
+
+
+class Desktop(ABC):
+    name = "base"
+
+    # ── save / restore ───────────────────────────────────────────────────────
+
+    @abstractmethod
+    def snapshot(self) -> dict[str, Any]:
+        """Return the user's current settings for everything this backend changes."""
+
+    @abstractmethod
+    def restore(self, snap: dict[str, Any]) -> None:
+        """Put back settings captured by snapshot()."""
+
+    # ── changes ──────────────────────────────────────────────────────────────
+
+    @abstractmethod
+    def set_wallpaper(self, image: Path) -> None: ...
+
+    @abstractmethod
+    def set_dark_mode(self, dark: bool) -> None: ...
+
+    @abstractmethod
+    def set_accent(self, accent: str) -> None:
+        """accent is a colour name such as 'Purple' or 'Teal'."""
+
+    @abstractmethod
+    def set_temperature(self, kelvin: int) -> None:
+        """Warm the screen; 6500 means no tint."""
+
+    @abstractmethod
+    def set_dnd(self, enabled: bool) -> None: ...
+
+    @abstractmethod
+    def set_panel_autohide(self, hidden: bool) -> None: ...

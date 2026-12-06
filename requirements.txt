@@ -1,0 +1,8 @@
+# System packages (Linux Mint / Ubuntu), used through a venv created with
+# --system-site-packages:
+#   sudo apt install python3-gi gir1.2-webkit2-4.1 python3-dbus
+pywebview>=5.0
+pygame>=2.5
+numpy>=1.26
+psutil>=5.9
+requests>=2.31

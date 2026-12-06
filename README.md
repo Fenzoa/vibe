@@ -1,25 +1,27 @@
 # vibe
-**So vibe is a proactive discipline inducer as well as tracker for your windows os**
+**So vibe is a proactive discipline inducer as well as tracker for your Linux desktop**
 
 The main goal of the project is to let you control your distrations and increase your attention span by using music,visual themes and security measures to break the dopamine cycle.
 
 **==REQUIREMENTS==**
 
-Windows 10/11 as the operating system 
+Linux Mint 21+ with the Cinnamon desktop on X11 (the Linux port is in progress on the `linux-port` branch)
 
-Python 3.11 (64-bit)
+Python 3.11 or newer
 
-Terminal/your code running software should be running as administrator
+No admin/root rights needed
 
 **--First Launch--**
 
-1.To open the project start by downloading the zip file from the releases  
+```bash
+sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1 python3-dbus
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m vibe --dry-run   # try it without changing your desktop
+.venv/bin/python -m vibe             # normal run
+```
 
-2.open the powershell and run the command: 
-
-3. pip install psutil pygame numpy pillow pystray pywin32
-
-4.Then launch the main.py file if the screen lags or program doesnt load just quit the program and launch again
+Settings are saved in `~/.config/vibe`, history in `~/.local/share/vibe`, and the log in `~/.local/state/vibe/vibe.log`.
 
 **//FEATURES\\**
 1.You can choose music that plays based on the preset moods based on the music files present in the folder.

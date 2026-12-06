@@ -1,288 +1,207 @@
+"""Entry point: python -m vibe [--dry-run] [--debug]."""
 from __future__ import annotations
 
-import ctypes
+import argparse
+import fcntl
 import logging
 import signal
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
-from enum import Enum
-from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import Any, Callable, Optional
 
-if TYPE_CHECKING:
-    import webview as wv
+from . import config
+from .platform import Desktop, get_desktop
+from .state import AppState
 
-MODULE_DIR = Path(__file__).parent
-LOG_FILE   = MODULE_DIR / "vibe.log"
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s  %(levelname)-8s %(name)s  %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE, encoding="utf-8"),
-        logging.StreamHandler(sys.stdout),
-    ],
-)
-log = logging.getLogger("vibe.main")
+log = logging.getLogger("vibe.app")
+
+SHUTDOWN_TIMEOUT_S = 8.0
 
 
-# ── Enums ────────────────────────────────────────────────────────────────────
+def setup_logging(debug: bool) -> None:
+    config.ensure_dirs()
+    logging.basicConfig(
+        level=logging.DEBUG if debug else logging.INFO,
+        format="%(asctime)s  %(levelname)-8s %(name)s  %(message)s",
+        handlers=[
+            logging.FileHandler(config.LOG_FILE, encoding="utf-8"),
+            logging.StreamHandler(sys.stdout),
+        ],
+    )
 
-class Vibe(str, Enum):
-    FOCUS  = "Focus"
-    CHILL  = "Chill"
-    HAPPY  = "Happy"
-    STRESS = "Stress"
-    SLEEP  = "Sleep"
 
-VIBE_COLOURS: dict[str, str] = {
-    Vibe.FOCUS:  "a78bfa",
-    Vibe.CHILL:  "60a5fa",
-    Vibe.HAPPY:  "fbbf24",
-    Vibe.STRESS: "f87171",
-    Vibe.SLEEP:  "34d399",
+def acquire_single_instance_lock() -> Optional[Any]:
+    """Return an open lock file, or None if another Vibe is already running."""
+    fh = open(config.LOCK_FILE, "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        return None
+    return fh  # keep it open for the life of the process
+
+
+# ── services ────────────────────────────────────────────────────────────────
+
+def run_theme(state: AppState, desktop: Desktop) -> None:
+    from .services.theme import ThemeModule
+
+    ThemeModule(state, desktop).run()
+
+
+def run_audio(state: AppState, desktop: Desktop) -> None:
+    try:
+        from .services.audio import SonicModule
+    except ImportError as e:
+        log.warning("Audio disabled (%s).", e)
+        return
+    SonicModule(state).run()
+
+
+def run_blocker(state: AppState, desktop: Desktop) -> None:
+    from .services.blocker import BlockerModule
+
+    BlockerModule(state, desktop).run()
+
+
+def run_guardian(state: AppState, desktop: Desktop) -> None:
+    try:
+        from .services.guardian import GuardianModule
+    except ImportError as e:
+        log.warning("Guardian disabled (%s).", e)
+        return
+    GuardianModule(state).run()
+
+
+SERVICES: dict[str, Callable[[AppState, Desktop], None]] = {
+    "Theme": run_theme,
+    "Audio": run_audio,
+    "Blocker": run_blocker,
+    "Guardian": run_guardian,
 }
 
 
-# ── Shared State ─────────────────────────────────────────────────────────────
+def _guarded(name: str, fn: Callable[[AppState, Desktop], None],
+             state: AppState, desktop: Desktop) -> None:
+    try:
+        fn(state, desktop)
+    except Exception:
+        log.exception("%s crashed.", name)
 
-@dataclass
-class AppState:
-    """Single source of truth shared across all module threads."""
 
-    lock: threading.Lock = field(default_factory=threading.Lock)
-
-    # Core
-    current_vibe: Vibe = Vibe.FOCUS
-    running:      bool = True
-    muted:        bool = False
-
-    # Chameleon
-    dark_mode:    bool = True
-    screen_temp_k: int = 4200
-    accent_sync:  bool = True
-    taskbar_blur: bool = True
-
-    # Sonic
-    music_volume:    float = 0.65
-    binaural_volume: float = 0.20
-    ambient_volume:  float = 0.40
-    binaural_wave:   str   = "alpha"
-    infinite_loop:   bool  = True
-    current_track:   Optional[str] = None   # ← updated by SonicModule.play_next_track
-    skip_requested:  bool  = False          # ← set True by VibeAPI.skip_track
-
-    # Sentinel
-    dnd_enabled:       bool      = True
-    hide_taskbar:      bool      = True
-    kill_on_detect:    bool      = False
-    scan_interval_s:   int       = 3
-    blocked_processes: list[str] = field(
-        default_factory=lambda: [
-            "Discord.exe", "Steam.exe", "EpicGamesLauncher.exe",
-            "Spotify.exe", "TikTok.exe",
-        ]
+def start_service(name: str, state: AppState, desktop: Desktop) -> threading.Thread:
+    t = threading.Thread(
+        target=_guarded, args=(name, SERVICES[name], state, desktop), name=name, daemon=True
     )
-
-    # Guardian
-    guardian_mode:        str       = "gentle"   # gentle | firm | oath
-    guardian_enabled:     bool      = True
-    selected_books:       list[str] = field(
-        default_factory=lambda: ["East of Eden", "Jane Eyre", "Crime and Punishment"]
-    )
-    ambient_reminder_min: int = 45
-
-    # Analytics
-    session_start:   float = field(default_factory=time.time)
-    intercept_count: int   = 0
-    oath_count:      int   = 0
-
-    # Bridge event — filled by Sentinel, read by Guardian
-    sentinel_intercept_event: threading.Event = field(default_factory=threading.Event)
-    last_intercepted:         Optional[str]   = None
+    t.start()
+    log.info("Service started: %s", name)
+    return t
 
 
-# ── Module thread runners ─────────────────────────────────────────────────────
-
-def run_chameleon(state: AppState) -> None:
-    try:
-        from vibe_chameleon import ChameleonModule  # noqa: PLC0415
-        ChameleonModule(state).run()
-    except ImportError:
-        log.warning("vibe_chameleon.py not found — Chameleon disabled.")
-    except Exception:
-        log.exception("Chameleon crashed.")
-
-
-def run_sonic(state: AppState) -> None:
-    try:
-        from vibe_sonic import SonicModule  # noqa: PLC0415
-        SonicModule(state).run()
-    except ImportError:
-        log.warning("vibe_sonic.py not found — Sonic disabled.")
-    except Exception:
-        log.exception("Sonic crashed.")
+def health_monitor(state: AppState, desktop: Desktop,
+                   threads: dict[str, threading.Thread], disabled: set[str]) -> None:
+    """Restart a service that crashed. Services that exit on purpose (missing
+    dependency) mark themselves disabled by returning within the first second."""
+    while not state.wait(10):
+        for name, t in list(threads.items()):
+            if name in disabled or t.is_alive() or not state.running:
+                continue
+            log.warning("%s stopped unexpectedly; restarting.", name)
+            threads[name] = start_service(name, state, desktop)
 
 
-def run_sentinel(
-    state: AppState,
-    ready: threading.Event,
-    registry: dict,
-) -> None:
-    try:
-        from vibe_sentinel import SentinelModule  # noqa: PLC0415
-        mod = SentinelModule(state)
-        registry["sentinel"] = mod
-        ready.set()
-        mod.run()
-    except ImportError:
-        log.warning("vibe_sentinel.py not found — Sentinel disabled.")
-        ready.set()
-    except Exception:
-        log.exception("Sentinel crashed.")
-        ready.set()
+# ── main ────────────────────────────────────────────────────────────────────
+
+def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="vibe", description="Mood-driven focus environment.")
+    p.add_argument("--dry-run", action="store_true",
+                   help="run everything but leave the desktop untouched")
+    p.add_argument("--debug", action="store_true", help="verbose log + web inspector")
+    return p.parse_args(argv)
 
 
-def run_guardian(
-    state: AppState,
-    sentinel_ready: threading.Event,
-    registry: dict,
-) -> None:
-    try:
-        from vibe_guardian import GuardianModule, register_sentinel_bridge  # noqa: PLC0415
-        mod = GuardianModule(state)
-        sentinel_ready.wait(timeout=6.0)
-        sentinel = registry.get("sentinel")
-        if sentinel is not None:
-            register_sentinel_bridge(state, sentinel)
-            log.info("Sentinel → Guardian bridge wired.")
-        mod.run()
-    except ImportError:
-        log.warning("vibe_guardian.py not found — Guardian disabled.")
-    except Exception:
-        log.exception("Guardian crashed.")
+def main(argv: Optional[list[str]] = None) -> None:
+    args = parse_args(argv)
+    setup_logging(args.debug)
 
-
-# ── Health monitor ────────────────────────────────────────────────────────────
-
-def health_monitor(
-    state: AppState,
-    threads: dict[str, tuple],
-    extra:   dict[str, tuple],
-) -> None:
-    while state.running:
-        time.sleep(10)
-        for name, (fn, t) in list(threads.items()):
-            if not t.is_alive() and state.running:
-                log.warning("Thread %s died — restarting.", name)
-                args = (state, *extra.get(name, ()))
-                nt = threading.Thread(target=fn, args=args, name=name, daemon=True)
-                nt.start()
-                threads[name] = (fn, nt)
-
-
-# ── Entry point ───────────────────────────────────────────────────────────────
-
-def main() -> None:
-    # Single-instance guard (Windows only)
-    try:
-        mutex = ctypes.windll.kernel32.CreateMutexW(  # type: ignore[attr-defined]
-            None, False, "VibeAppSingleInstance"
-        )
-        if ctypes.windll.kernel32.GetLastError() == 183:  # type: ignore[attr-defined]
-            ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
-                0,
-                "Vibe is already running. Check your system tray.",
-                "Vibe — Already Running",
-                0x30,
-            )
-            sys.exit(0)
-    except Exception:
-        pass  # Non-Windows / unit-test environment
+    lock = acquire_single_instance_lock()
+    if lock is None:
+        print("Vibe is already running.", file=sys.stderr)
+        sys.exit(0)
 
     try:
         import webview
     except ImportError:
-        log.error("pywebview not installed. Run:  pip install pywebview")
+        log.error("pywebview is not installed. Run: pip install -r requirements.txt")
         sys.exit(1)
 
-    from vibe_api import VibeAPI  # noqa: PLC0415
+    from .api import VibeAPI
 
-    state    = AppState()
-    registry: dict[str, object] = {}
-    sentinel_ready = threading.Event()
+    state = AppState()
+    state.apply_settings(config.load())
+    desktop = get_desktop(args.dry_run)
+    log.info("Desktop backend: %s", desktop.name)
+    original = desktop.snapshot()
+
+    threads: dict[str, threading.Thread] = {}
+    for name in SERVICES:
+        threads[name] = start_service(name, state, desktop)
+
+    # A service that returned straight away (e.g. no tkinter) is disabled, not crashed.
+    state.wait(1.0)
+    disabled = {n for n, t in threads.items() if not t.is_alive()}
+    threading.Thread(target=health_monitor, args=(state, desktop, threads, disabled),
+                     name="HealthMonitor", daemon=True).start()
+
+    index = config.UI_DIR / "index.html"
     api = VibeAPI(state)
-
-    module_defs: list[tuple[str, object, tuple]] = [
-        ("Chameleon", run_chameleon, ()),
-        ("Sonic",     run_sonic,     ()),
-        ("Sentinel",  run_sentinel,  (sentinel_ready, registry)),
-        ("Guardian",  run_guardian,  (sentinel_ready, registry)),
-    ]
-
-    module_registry: dict[str, tuple] = {}
-    for name, fn, extra_args in module_defs:
-        t = threading.Thread(
-            target=fn,
-            args=(state, *extra_args),  # type: ignore[arg-type]
-            name=name,
-            daemon=True,
-        )
-        t.start()
-        module_registry[name] = (fn, t)
-        log.info("Thread started: %s", name)
-
-    extra_map: dict[str, tuple] = {
-        "Sentinel": (sentinel_ready, registry),
-        "Guardian": (sentinel_ready, registry),
-    }
-    threading.Thread(
-        target=health_monitor,
-        args=(state, module_registry, extra_map),
-        name="HealthMonitor",
-        daemon=True,
-    ).start()
-
-    dashboard_path = (MODULE_DIR / "dashboard" / "index.html").resolve()
-    if not dashboard_path.exists():
-        log.error("dashboard/index.html not found at %s", dashboard_path)
-        sys.exit(1)
-
-    window = webview.create_window(  # type: ignore[assignment]
-        title="Vibe — Atmospheric Productivity",
-        url=dashboard_path.as_uri(),
+    window = webview.create_window(
+        title="Vibe",
+        url=index.as_uri(),
         js_api=api,
         width=1080,
         height=720,
         min_size=(900, 620),
-        resizable=True,
-        frameless=False,
         background_color="#09090d",
     )
-    assert window is not None, "webview.create_window returned None"
+    assert window is not None
+    api._attach(window)
+    window.events.closing += lambda: state.shutdown()
 
-    api.set_window(window)  
-   
-    def on_closing() -> None:
-        log.info("Window closing — shutting down modules.")
-        with state.lock:
-            state.running = False
+    def handle_signal(sig: int, _frame: object) -> None:
+        log.info("Signal %s received; exiting.", sig)
+        state.shutdown()
+        try:
+            window.destroy()
+        except Exception:
+            pass
 
-    window.events.closing += on_closing  # type: ignore[attr-defined]
-
-    def handle_signal(sig: int, frame: object) -> None:
-        log.info("Signal %s received — exiting.", sig)
-        with state.lock:
-            state.running = False
-        window.destroy()  # type: ignore[attr-defined]
-
-    signal.signal(signal.SIGINT,  handle_signal)
+    signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
-    log.info("Launching pywebview window.")
-    webview.start(debug=False, gui="edgechromium")   
-    log.info("Vibe App exited cleanly.")
+    log.info("Opening window.")
+    try:
+        webview.start(api._start_push_loop, gui="gtk", debug=args.debug)
+    finally:
+        shutdown(state, desktop, original, threads)
+
+
+def shutdown(state: AppState, desktop: Desktop, original: dict[str, Any],
+             threads: dict[str, threading.Thread]) -> None:
+    state.shutdown()
+    deadline = time.monotonic() + SHUTDOWN_TIMEOUT_S
+    for name, t in threads.items():
+        t.join(timeout=max(0.1, deadline - time.monotonic()))
+        if t.is_alive():
+            log.warning("%s did not stop in time.", name)
+    try:
+        desktop.restore(original)
+        log.info("Desktop settings restored.")
+    except Exception:
+        log.exception("Restoring desktop settings failed.")
+    state.save()
+    log.info("Vibe exited.")
 
 
 if __name__ == "__main__":

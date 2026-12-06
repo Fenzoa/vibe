@@ -106,18 +106,32 @@ def pick_entry(selected_books: List[str]) -> dict:
     return random.choice(pool if pool else LITERARY_CORPUS)
 
 
+# Typographic characters a keyboard can't easily produce, mapped one-to-one
+# to what people actually type. One-to-one keeps character positions aligned.
+_TYPE_EQUIV = str.maketrans({
+    "\u2014": "-",  # em dash
+    "\u2013": "-",  # en dash
+    "\u2018": "'", "\u2019": "'",
+    "\u201c": '"', "\u201d": '"',
+    "\u2026": ".",  # ellipsis
+})
+
+
+def _norm(s: str) -> str:
+    return s.translate(_TYPE_EQUIV)
+
+
 def oath_diff(typed: str, target: str) -> List[Tuple[str, bool]]:
+    t_typed, t_target = _norm(typed), _norm(target)
     result: List[Tuple[str, bool]] = []
     for i, ch in enumerate(typed):
-        if i < len(target):
-            result.append((ch, ch == target[i]))
-        else:
-            result.append((ch, False))
+        ok = i < len(t_target) and t_typed[i] == t_target[i]
+        result.append((ch, ok))
     return result
 
 
 def oath_complete(typed: str, target: str) -> bool:
-    return typed == target
+    return _norm(typed) == _norm(target)
 
 
 # ── Overlay Window ────────────────────────────────────────────────────────────
@@ -388,10 +402,7 @@ class OverlayWindow:
 
         self._render_oath_target(typed)
 
-        correct = sum(
-            1 for i, c in enumerate(typed)
-            if i < len(target) and c == target[i]
-        )
+        correct = sum(1 for _ch, ok in oath_diff(typed, target) if ok)
         pct = int(correct / max(len(target), 1) * 100)
 
         if self.canvas is not None and self.progress_rect is not None:
@@ -565,6 +576,7 @@ class GuardianModule:
             if (
                 now - self.last_ambient >= interval
                 and self.state.guardian_enabled
+                and getattr(self.state, "ambient_reminders", True)
                 and self.active_overlay is None
             ):
                 self.last_ambient = now

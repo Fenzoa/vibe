@@ -1,0 +1,156 @@
+"""Shared application state."""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from dataclasses import dataclass, field, fields
+from enum import Enum
+from typing import Any, Optional
+
+from . import config
+
+log = logging.getLogger("vibe.state")
+
+
+class Vibe(str, Enum):
+    FOCUS = "Focus"
+    CHILL = "Chill"
+    HAPPY = "Happy"
+    STRESS = "Stress"
+    SLEEP = "Sleep"
+
+
+GUARDIAN_MODES = ("gentle", "firm", "oath")
+BINAURAL_WAVES = ("alpha", "beta", "theta", "delta")
+
+DEFAULT_BLOCKED = ["Discord", "steam", "heroic", "lutris"]
+
+
+@dataclass
+class AppState:
+    """Single source of truth shared across all service threads.
+
+    Writers take `lock`. Readers on other threads read single attributes
+    without it (each read is atomic in CPython).
+    """
+
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    stop_event: threading.Event = field(default_factory=threading.Event, repr=False)
+
+    # Core
+    current_vibe: Vibe = Vibe.FOCUS
+    running: bool = True
+    muted: bool = False
+
+    # Desktop (theme service)
+    dark_mode: bool = True
+    screen_temp_k: int = 4200
+    accent_sync: bool = True
+    reapply_requested: bool = False
+
+    # Audio
+    music_volume: float = 0.65
+    binaural_volume: float = 0.20
+    ambient_volume: float = 0.40
+    binaural_wave: str = "alpha"
+    infinite_loop: bool = True
+    current_track: Optional[str] = None
+    skip_requested: bool = False
+
+    # Blocker
+    dnd_enabled: bool = True
+    hide_panel: bool = False
+    kill_on_detect: bool = False
+    scan_interval_s: int = 3
+    blocked_processes: list[str] = field(default_factory=lambda: list(DEFAULT_BLOCKED))
+
+    # Guardian
+    guardian_mode: str = "gentle"
+    guardian_enabled: bool = True
+    selected_books: list[str] = field(
+        default_factory=lambda: ["Meditations", "Jane Eyre", "Crime and Punishment"]
+    )
+    ambient_reminders: bool = True
+    ambient_reminder_min: int = 45
+
+    # Session counters
+    session_start: float = field(default_factory=time.time)
+    intercept_count: int = 0
+    oath_count: int = 0
+
+    # Blocker -> Guardian bridge
+    sentinel_intercept_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    last_intercepted: Optional[str] = None
+
+    # ── lifecycle ────────────────────────────────────────────────────────────
+
+    def shutdown(self) -> None:
+        """Ask every service to stop. Safe to call more than once."""
+        with self.lock:
+            self.running = False
+        self.stop_event.set()
+
+    def wait(self, seconds: float) -> bool:
+        """Sleep up to `seconds`; return True early if shutdown was requested."""
+        return self.stop_event.wait(seconds)
+
+    # ── persistence ──────────────────────────────────────────────────────────
+
+    def settings(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        with self.lock:
+            for name in config.PERSISTED_FIELDS:
+                value = getattr(self, name)
+                if isinstance(value, Vibe):
+                    value = value.value
+                elif isinstance(value, list):
+                    value = list(value)
+                out[name] = value
+        return out
+
+    def apply_settings(self, values: dict[str, Any]) -> None:
+        """Load saved settings, skipping any value of the wrong type."""
+        defaults = {f.name: getattr(self, f.name) for f in fields(self)}
+        with self.lock:
+            for name, value in values.items():
+                if name not in config.PERSISTED_FIELDS:
+                    continue
+                try:
+                    setattr(self, name, _coerce(name, value, defaults[name]))
+                except (TypeError, ValueError) as e:
+                    log.warning("Ignoring saved %s=%r: %s", name, value, e)
+
+    def save(self) -> None:
+        try:
+            config.save(self.settings())
+        except OSError as e:
+            log.error("Could not save settings: %s", e)
+
+
+def _coerce(name: str, value: Any, default: Any) -> Any:
+    if isinstance(default, Vibe):
+        return Vibe(value)
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            raise TypeError("expected bool")
+        return value
+    if isinstance(default, int):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("expected number")
+        return int(value)
+    if isinstance(default, float):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("expected number")
+        return max(0.0, min(1.0, float(value)))
+    if isinstance(default, list):
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise TypeError("expected list of strings")
+        return list(value)
+    if isinstance(default, str):
+        if not isinstance(value, str):
+            raise TypeError("expected string")
+        if name == "guardian_mode" and value not in GUARDIAN_MODES:
+            raise ValueError("unknown mode")
+        return value
+    raise TypeError("unsupported field")

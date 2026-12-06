@@ -34,17 +34,13 @@ BINAURAL_BEATS: dict[str, float] = {
     "delta":  2.0,
 }
 
-ASSET_DIR  = Path(__file__).parent / "assets" / "audio"
+from .. import config
+
+ASSET_DIR  = config.ASSET_DIR / "audio"
 MUSIC_DIR  = ASSET_DIR / "music"
 AMBIENT_DIR = ASSET_DIR / "ambient"
 
-VIBE_AMBIENT: dict[str, str] = {
-    "Focus": "rain.wav",
-    "Chill": "ocean.wav",
-    "Happy": "forest.wav",
-    "Stress": "rain.wav",
-    "Sleep": "whitenoise.wav",
-}
+VIBE_ORDER = ("Focus", "Chill", "Happy", "Stress", "Sleep")
 
 VIBE_WAVE: dict[str, str] = {
     "Focus":  "alpha",
@@ -55,6 +51,26 @@ VIBE_WAVE: dict[str, str] = {
 }
 
 SUPPORTED_EXTS = {".mp3", ".wav", ".ogg", ".flac"}
+
+# Peak level of the generated tone. Loudness is set only by the channel
+# volume (the Tone fader), so the level is never applied twice.
+BINAURAL_LEVEL = 0.5
+
+
+def ambient_for(vibe: str, folder: Optional[Path] = None) -> Optional[Path]:
+    """Ambient track for a mood: assets/audio/ambient/<mood>.* if present,
+    otherwise one of the shared tracks, chosen the same way every time."""
+    folder = folder or AMBIENT_DIR
+    if not folder.is_dir():
+        return None
+    files = sorted(f for f in folder.iterdir() if f.suffix.lower() in SUPPORTED_EXTS)
+    for f in files:
+        if f.stem.lower() == vibe.lower():
+            return f
+    if not files:
+        return None
+    idx = VIBE_ORDER.index(vibe) if vibe in VIBE_ORDER else 0
+    return files[idx % len(files)]
 
 
 # ── Mixer init ────────────────────────────────────────────────────────────────
@@ -86,21 +102,19 @@ def synthesise_binaural(
     beat_hz:    float = 10.0,
     duration:   float = BINAURAL_DURATION,
     base_hz:    float = BINAURAL_BASE_HZ,
-    volume:     float = 0.15,
+    volume:     float = BINAURAL_LEVEL,
     sample_rate: int  = SAMPLE_RATE,
 ) -> "np.ndarray":
-    """Return a stereo int16 numpy array for one binaural segment."""
+    """Return a stereo int16 numpy array for one seamlessly looping segment.
+
+    Both tones complete a whole number of cycles in `duration` (200 Hz and
+    200+beat Hz over 30 s), so the end joins the start without a click and
+    no fade is needed. A fade would dip the sound every loop.
+    """
     n = int(sample_rate * duration)
-    t = np.linspace(0.0, duration, n, endpoint=False)
+    t = np.arange(n) / sample_rate
     left  = np.sin(2.0 * np.pi * base_hz * t)
     right = np.sin(2.0 * np.pi * (base_hz + beat_hz) * t)
-
-    # Fade in / out to eliminate clicks at loop boundaries
-    fade = int(sample_rate * 0.05)
-    env_in  = np.linspace(0.0, 1.0, fade)
-    env_out = np.linspace(1.0, 0.0, fade)
-    left[:fade]  *= env_in;   right[:fade]  *= env_in
-    left[-fade:] *= env_out;  right[-fade:] *= env_out
 
     scale  = volume * 32_767.0
     stereo = np.column_stack([
@@ -110,10 +124,10 @@ def synthesise_binaural(
     return stereo
 
 
-def make_binaural_sound(wave: str, volume: float) -> Optional["pygame.mixer.Sound"]:
+def make_binaural_sound(wave: str) -> Optional["pygame.mixer.Sound"]:
     beat_hz = BINAURAL_BEATS.get(wave, BINAURAL_BEATS["alpha"])
     try:
-        arr   = synthesise_binaural(beat_hz=beat_hz, volume=volume)
+        arr   = synthesise_binaural(beat_hz=beat_hz)
         sound = pygame.sndarray.make_sound(arr)
         return sound
     except Exception as e:
@@ -183,7 +197,7 @@ class SonicModule:
 
         self.mixer_ok      = False
         self.current_vibe: Optional[str] = None
-        self.current_ambient: Optional[str] = None
+        self.current_ambient: Optional[Path] = None
         self.ambient_sound:   Optional["pygame.mixer.Sound"] = None
         self.playlist:        Optional[Playlist] = None
 
@@ -200,7 +214,7 @@ class SonicModule:
         if not self.mixer_ok:
             log.error("Mixer unavailable — Sonic disabled.")
             while self.state.running:
-                time.sleep(5)
+                self.state.wait(5)
             return
 
         self.music_ch    = pygame.mixer.Channel(0)
@@ -214,7 +228,7 @@ class SonicModule:
         try:
             while self.state.running:
                 self._tick()
-                time.sleep(POLL_INTERVAL)
+                self.state.wait(POLL_INTERVAL)
         finally:
             self._shutdown()
 
@@ -291,8 +305,10 @@ class SonicModule:
             self._fadeout_music(ms=800)
             self._play_next_track(mv)
 
-        new_amb = VIBE_AMBIENT.get(vibe, "rain.wav")
-        if new_amb != self.current_ambient:
+        new_amb = ambient_for(vibe)
+        if new_amb is None:
+            log.warning("No ambient tracks in %s", AMBIENT_DIR)
+        elif new_amb != self.current_ambient:
             self._switch_ambient(new_amb, av)
 
         with self.state.lock:
@@ -325,13 +341,13 @@ class SonicModule:
 
     # ── Ambient helpers ───────────────────────────────────────────────────────
 
-    def _switch_ambient(self, filename: str, volume: float) -> None:
+    def _switch_ambient(self, path: Path, volume: float) -> None:
         if self.ambient_ch is None:
             return
         if self.ambient_ch.get_busy():
             self.ambient_ch.fadeout(1000)
             time.sleep(1.1)
-        path = AMBIENT_DIR / filename
+        filename = path.name
         if not path.exists():
             log.warning("Ambient file not found: %s", path)
             return
@@ -341,13 +357,15 @@ class SonicModule:
             self.ambient_ch.play(new_sound, loops=loops)
             self.ambient_ch.set_volume(volume)
             self.ambient_sound   = new_sound
-            self.current_ambient = filename
+            self.current_ambient = path
         except Exception as e:
             log.error("Failed to load ambient %s: %s", filename, e)
 
     # ── Binaural thread management ────────────────────────────────────────────
 
     def _start_binaural_thread(self) -> None:
+        # Stamp the wave first so tick() doesn't see a change and restart it.
+        self.current_wave = self.state.binaural_wave
         self.binaural_stop.clear()
         self.binaural_thread = threading.Thread(
             target=self._binaural_loop,
@@ -404,7 +422,7 @@ class SonicModule:
             vol_changed  = abs(vol - self.current_bin_vol) > 0.01
 
             if active_sound is None or wave_changed:
-                new_sound = make_binaural_sound(wave, vol)
+                new_sound = make_binaural_sound(wave)
                 if new_sound is None:
                     time.sleep(1.0)
                     continue

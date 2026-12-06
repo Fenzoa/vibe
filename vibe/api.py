@@ -1,296 +1,288 @@
+"""JS bridge: every public method is callable as window.pywebview.api.<name>()."""
 from __future__ import annotations
 
 import json
 import logging
 import threading
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
+
+from . import config
+from .state import BINAURAL_WAVES, GUARDIAN_MODES, Vibe
 
 if TYPE_CHECKING:
     import webview
 
-log     = logging.getLogger("vibe.api")
-LOGFILE = Path(__file__).parent / "vibe.log"
+log = logging.getLogger("vibe.api")
 
-
-def _vibe_cls():
-    """Lazy import — avoids circular dependency from main import."""
-    from main import Vibe  # noqa: PLC0415
-    return Vibe
+PUSH_INTERVAL_S = 0.8
 
 
 class VibeAPI:
-    """
-    Every public method is callable from JavaScript as
-    window.pywebview.api.methodName(args).
-    Methods must be synchronous; pywebview handles thread marshalling.
-    """
-
     def __init__(self, state: Any) -> None:
-        self.state       = state
-        self.window: Optional["webview.Window"] = None
-        self.push_thread: Optional[threading.Thread] = None
-        self.last_snapshot: dict[str, Any] = {}
-        self.push_lock   = threading.Lock()
+        self._state = state
+        # Leading underscore: pywebview does not expose these to JS.
+        self._window: Optional["webview.Window"] = None
+        self._push_thread: Optional[threading.Thread] = None
+        self._last_snapshot: dict[str, Any] = {}
 
-    # ── Window registration ───────────────────────────────────────────────────
+    # ── window + push loop ───────────────────────────────────────────────────
 
-    def set_window(self, window: "webview.Window") -> None:
-        """Called once from main.py after create_window.  Starts push loop."""
-        self.window = window
-        self._start_push_loop()
-
-    # ── State push loop ───────────────────────────────────────────────────────
+    def _attach(self, window: "webview.Window") -> None:
+        self._window = window
 
     def _start_push_loop(self) -> None:
-        if self.push_thread is not None and self.push_thread.is_alive():
-            return  # already running — never start twice
+        """Start after the window has loaded (called from webview.start's func)."""
+        if self._push_thread is not None and self._push_thread.is_alive():
+            return
 
         def loop() -> None:
-            while self.state.running:
+            while self._state.running:
                 try:
                     snap = self._serialise_state()
-                    if snap != self.last_snapshot and self.window is not None:
+                    if snap != self._last_snapshot and self._window is not None:
+                        # JSON is valid JavaScript, so it can be passed directly.
                         payload = json.dumps(snap, ensure_ascii=False)
-                        # Escape backtick + backslash for JS template literal
-                        safe = payload.replace("\\", "\\\\").replace("`", "\\`")
-                        self.window.evaluate_js(  # type: ignore[attr-defined]
-                            f"window.vibeStateUpdate(JSON.parse(`{safe}`))"
-                        )
-                        self.last_snapshot = snap
+                        self._window.evaluate_js(f"window.vibeStateUpdate({payload})")
+                        self._last_snapshot = snap
                 except Exception as e:
-                    log.debug("Push loop error: %s", e)
-                time.sleep(0.8)
+                    log.warning("State push failed: %s", e)
+                self._state.wait(PUSH_INTERVAL_S)
 
-        self.push_thread = threading.Thread(target=loop, name="StatePush", daemon=True)
-        self.push_thread.start()
+        self._push_thread = threading.Thread(target=loop, name="StatePush", daemon=True)
+        self._push_thread.start()
         log.info("State push loop started.")
 
-    # ── Serialisation ─────────────────────────────────────────────────────────
+    def _changed(self) -> dict[str, Any]:
+        self._state.save()
+        return {"ok": True}
+
+    # ── serialisation ────────────────────────────────────────────────────────
 
     def _serialise_state(self) -> dict[str, Any]:
-        s       = self.state
+        s = self._state
         elapsed = int(time.time() - s.session_start)
-        h, rem  = divmod(elapsed, 3600)
-        m, sec  = divmod(rem, 60)
+        h, rem = divmod(elapsed, 3600)
+        m, sec = divmod(rem, 60)
         vibe_val = s.current_vibe.value if hasattr(s.current_vibe, "value") else str(s.current_vibe)
         return {
-            "currentVibe":        vibe_val,
-            "currentTrack":       getattr(s, "current_track", None),  # ← Sonic sets this
-            "running":            s.running,
-            "muted":              s.muted,
-            "darkMode":           s.dark_mode,
-            "screenTempK":        s.screen_temp_k,
-            "accentSync":         s.accent_sync,
-            "taskbarBlur":        s.taskbar_blur,
-            "musicVolume":        round(float(s.music_volume), 3),
-            "binauralVolume":     round(float(s.binaural_volume), 3),
-            "ambientVolume":      round(float(s.ambient_volume), 3),
-            "binauralWave":       s.binaural_wave,
-            "infiniteLoop":       s.infinite_loop,
-            "dndEnabled":         s.dnd_enabled,
-            "hideTaskbar":        s.hide_taskbar,
-            "killOnDetect":       s.kill_on_detect,
-            "scanIntervalS":      s.scan_interval_s,
-            "blockedProcesses":   list(s.blocked_processes),
-            "guardianMode":       s.guardian_mode,
-            "guardianEnabled":    s.guardian_enabled,
-            "selectedBooks":      list(s.selected_books),
+            "currentVibe": vibe_val,
+            "currentTrack": s.current_track,
+            "running": s.running,
+            "muted": s.muted,
+            "darkMode": s.dark_mode,
+            "screenTempK": s.screen_temp_k,
+            "accentSync": s.accent_sync,
+            "musicVolume": round(float(s.music_volume), 3),
+            "binauralVolume": round(float(s.binaural_volume), 3),
+            "ambientVolume": round(float(s.ambient_volume), 3),
+            "binauralWave": s.binaural_wave,
+            "infiniteLoop": s.infinite_loop,
+            "dndEnabled": s.dnd_enabled,
+            "hidePanel": s.hide_panel,
+            "killOnDetect": s.kill_on_detect,
+            "scanIntervalS": s.scan_interval_s,
+            "blockedProcesses": list(s.blocked_processes),
+            "guardianMode": s.guardian_mode,
+            "guardianEnabled": s.guardian_enabled,
+            "selectedBooks": list(s.selected_books),
+            "ambientReminders": s.ambient_reminders,
             "ambientReminderMin": s.ambient_reminder_min,
-            "interceptCount":     s.intercept_count,
-            "oathCount":          s.oath_count,
-            "sessionElapsed":     f"{h:02d}:{m:02d}:{sec:02d}",
+            "interceptCount": s.intercept_count,
+            "oathCount": s.oath_count,
+            "sessionElapsed": f"{h:02d}:{m:02d}:{sec:02d}",
         }
-
-    # ── Public API — state reads ───────────────────────────────────────────────
 
     def get_state(self) -> dict[str, Any]:
         return self._serialise_state()
 
-    # ── Public API — vibe & mute ──────────────────────────────────────────────
+    # ── mood + mute ──────────────────────────────────────────────────────────
 
     def set_vibe(self, vibe: str) -> dict[str, Any]:
         try:
-            Vibe = _vibe_cls()
-            with self.state.lock:
-                self.state.current_vibe = Vibe(vibe)
-            log.info("API vibe → %s", vibe)
-            return {"ok": True, "vibe": vibe}
-        except (ValueError, Exception) as e:
-            return {"ok": False, "error": str(e)}
+            value = Vibe(vibe)
+        except ValueError:
+            return {"ok": False, "error": f"Unknown vibe '{vibe}'"}
+        with self._state.lock:
+            self._state.current_vibe = value
+        log.info("API vibe -> %s", vibe)
+        return {**self._changed(), "vibe": vibe}
+
+    def reapply_vibe(self) -> dict[str, Any]:
+        """Re-send every desktop setting for the current mood."""
+        with self._state.lock:
+            self._state.reapply_requested = True
+        return {"ok": True}
 
     def toggle_mute(self) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.muted = not self.state.muted
-        return {"ok": True, "muted": self.state.muted}
+        with self._state.lock:
+            self._state.muted = not self._state.muted
+        return {**self._changed(), "muted": self._state.muted}
 
     def set_mute(self, muted: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.muted = bool(muted)
-        return {"ok": True, "muted": self.state.muted}
+        with self._state.lock:
+            self._state.muted = bool(muted)
+        return {**self._changed(), "muted": self._state.muted}
 
-    # ── Public API — volumes ──────────────────────────────────────────────────
+    # ── audio ────────────────────────────────────────────────────────────────
 
     def set_volume(
         self,
-        music:    Optional[float] = None,
+        music: Optional[float] = None,
         binaural: Optional[float] = None,
-        ambient:  Optional[float] = None,
+        ambient: Optional[float] = None,
     ) -> dict[str, Any]:
-        with self.state.lock:
-            if music    is not None: self.state.music_volume    = max(0.0, min(1.0, float(music)))
-            if binaural is not None: self.state.binaural_volume = max(0.0, min(1.0, float(binaural)))
-            if ambient  is not None: self.state.ambient_volume  = max(0.0, min(1.0, float(ambient)))
-        return {"ok": True}
+        clamp = lambda v: max(0.0, min(1.0, float(v)))  # noqa: E731
+        with self._state.lock:
+            if music is not None:
+                self._state.music_volume = clamp(music)
+            if binaural is not None:
+                self._state.binaural_volume = clamp(binaural)
+            if ambient is not None:
+                self._state.ambient_volume = clamp(ambient)
+        return self._changed()
 
     def set_binaural_wave(self, wave: str) -> dict[str, Any]:
-        if wave not in ("alpha", "beta", "theta", "delta"):
+        if wave not in BINAURAL_WAVES:
             return {"ok": False, "error": f"Unknown wave '{wave}'"}
-        with self.state.lock:
-            self.state.binaural_wave = wave
+        with self._state.lock:
+            self._state.binaural_wave = wave
         return {"ok": True, "wave": wave}
 
-    # ── Public API — Sonic / playlist ─────────────────────────────────────────
-
     def skip_track(self) -> dict[str, Any]:
-        """
-        Signal SonicModule to advance to the next track immediately.
-        SonicModule.tick() reads state.skip_requested on every 0.4 s poll.
-        """
-        with self.state.lock:
-            self.state.skip_requested = True
+        with self._state.lock:
+            self._state.skip_requested = True
         return {"ok": True}
 
     def set_infinite_loop(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.infinite_loop = bool(enabled)
-        return {"ok": True}
+        with self._state.lock:
+            self._state.infinite_loop = bool(enabled)
+        return self._changed()
 
-    # ── Public API — system ───────────────────────────────────────────────────
+    # ── desktop ──────────────────────────────────────────────────────────────
 
     def set_temperature(self, kelvin: int) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.screen_temp_k = max(2700, min(6500, int(kelvin)))
-        return {"ok": True, "kelvin": self.state.screen_temp_k}
-
-    def set_dnd(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.dnd_enabled = bool(enabled)
-        return {"ok": True, "dndEnabled": self.state.dnd_enabled}
-
-    def set_hide_taskbar(self, hidden: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.hide_taskbar = bool(hidden)
-        return {"ok": True}
-
-    def set_kill_on_detect(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.kill_on_detect = bool(enabled)
-        return {"ok": True}
-
-    def set_accent_sync(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.accent_sync = bool(enabled)
-        return {"ok": True}
+        with self._state.lock:
+            self._state.screen_temp_k = max(2700, min(6500, int(kelvin)))
+        return {**self._changed(), "kelvin": self._state.screen_temp_k}
 
     def set_dark_mode(self, dark: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.dark_mode = bool(dark)
-        return {"ok": True}
+        with self._state.lock:
+            self._state.dark_mode = bool(dark)
+        return self._changed()
 
-    def set_taskbar_blur(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.taskbar_blur = bool(enabled)
-        return {"ok": True}
+    def set_accent_sync(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.accent_sync = bool(enabled)
+        return self._changed()
+
+    def set_dnd(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.dnd_enabled = bool(enabled)
+        return {**self._changed(), "dndEnabled": self._state.dnd_enabled}
+
+    def set_hide_panel(self, hidden: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.hide_panel = bool(hidden)
+        return self._changed()
+
+    # ── blocker ──────────────────────────────────────────────────────────────
+
+    def set_kill_on_detect(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.kill_on_detect = bool(enabled)
+        return self._changed()
 
     def set_scan_interval(self, seconds: int) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.scan_interval_s = max(1, int(seconds))
-        return {"ok": True}
-
-    # ── Public API — sentinel processes ──────────────────────────────────────
+        with self._state.lock:
+            self._state.scan_interval_s = max(1, int(seconds))
+        return self._changed()
 
     def add_blocked_process(self, name: str) -> dict[str, Any]:
-        name = name.strip()
+        name = (name or "").strip()
         if not name:
             return {"ok": False, "error": "Empty name"}
-        if not name.lower().endswith(".exe"):
-            name += ".exe"
-        with self.state.lock:
-            if name not in self.state.blocked_processes:
-                self.state.blocked_processes.append(name)
-        return {"ok": True, "processes": list(self.state.blocked_processes)}
+        with self._state.lock:
+            if name not in self._state.blocked_processes:
+                self._state.blocked_processes.append(name)
+            procs = list(self._state.blocked_processes)
+        return {**self._changed(), "processes": procs}
 
     def remove_blocked_process(self, name: str) -> dict[str, Any]:
-        with self.state.lock:
-            try:
-                self.state.blocked_processes.remove(name)
-            except ValueError:
-                pass
-        return {"ok": True, "processes": list(self.state.blocked_processes)}
+        with self._state.lock:
+            if name in self._state.blocked_processes:
+                self._state.blocked_processes.remove(name)
+            procs = list(self._state.blocked_processes)
+        return {**self._changed(), "processes": procs}
 
-    # ── Public API — guardian books ───────────────────────────────────────────
+    # ── guardian ─────────────────────────────────────────────────────────────
 
     def add_book(self, title: str) -> dict[str, Any]:
-        title = title.strip()
+        title = (title or "").strip()
         if not title:
             return {"ok": False, "error": "Empty title"}
-        with self.state.lock:
-            if title not in self.state.selected_books:
-                self.state.selected_books.append(title)
-        return {"ok": True, "books": list(self.state.selected_books)}
+        with self._state.lock:
+            if title not in self._state.selected_books:
+                self._state.selected_books.append(title)
+            books = list(self._state.selected_books)
+        return {**self._changed(), "books": books}
 
     def remove_book(self, title: str) -> dict[str, Any]:
-        with self.state.lock:
-            try:
-                self.state.selected_books.remove(title)
-            except ValueError:
-                pass
-        return {"ok": True, "books": list(self.state.selected_books)}
+        with self._state.lock:
+            if title in self._state.selected_books:
+                self._state.selected_books.remove(title)
+            books = list(self._state.selected_books)
+        return {**self._changed(), "books": books}
 
     def set_guardian_mode(self, mode: str) -> dict[str, Any]:
-        if mode not in ("gentle", "firm", "oath"):
+        if mode not in GUARDIAN_MODES:
             return {"ok": False, "error": f"Unknown mode '{mode}'"}
-        with self.state.lock:
-            self.state.guardian_mode = mode
-        return {"ok": True, "mode": mode}
+        with self._state.lock:
+            self._state.guardian_mode = mode
+        return {**self._changed(), "mode": mode}
 
     def set_guardian_enabled(self, enabled: bool) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.guardian_enabled = bool(enabled)
-        return {"ok": True}
+        with self._state.lock:
+            self._state.guardian_enabled = bool(enabled)
+        return self._changed()
+
+    def set_ambient_reminders(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.ambient_reminders = bool(enabled)
+        return self._changed()
 
     def set_ambient_reminder(self, minutes: int) -> dict[str, Any]:
-        with self.state.lock:
-            self.state.ambient_reminder_min = max(5, int(minutes))
-        return {"ok": True}
+        with self._state.lock:
+            self._state.ambient_reminder_min = max(5, int(minutes))
+        return self._changed()
 
-    # ── Public API — analytics & log ─────────────────────────────────────────
+    # ── analytics + log ──────────────────────────────────────────────────────
 
     def get_weekly_analytics(self) -> dict[str, Any]:
         try:
-            from vibe_sentinel import AnalyticsDB  # noqa: PLC0415
-            db   = AnalyticsDB()
-            data = db.weekly_summary()
-            db.close()
+            from .services.analytics import AnalyticsDB
+
+            db = AnalyticsDB()
+            try:
+                data = db.weekly_summary()
+            finally:
+                db.close()
             return {"ok": True, "weekly": data}
         except Exception as e:
             return {"ok": False, "error": str(e), "weekly": []}
 
     def get_log_tail(self, n: int = 100) -> dict[str, Any]:
         try:
-            lines = LOGFILE.read_text(encoding="utf-8", errors="replace").splitlines()
-            return {"ok": True, "lines": lines[-n:]}
+            lines = config.LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+            return {"ok": True, "lines": lines[-int(n):]}
         except Exception as e:
             return {"ok": False, "lines": [str(e)]}
 
-    # ── Public API — app control ──────────────────────────────────────────────
+    # ── app ──────────────────────────────────────────────────────────────────
 
     def quit_app(self) -> dict[str, Any]:
         log.info("Quit requested from UI.")
-        with self.state.lock:
-            self.state.running = False
-        if self.window is not None:
-            self.window.destroy()  # type: ignore[attr-defined]
+        self._state.shutdown()
+        if self._window is not None:
+            self._window.destroy()
         return {"ok": True}

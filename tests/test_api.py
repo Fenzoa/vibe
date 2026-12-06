@@ -1,0 +1,54 @@
+import json
+
+from vibe import config
+from vibe.api import VibeAPI
+from vibe.state import AppState
+
+
+class FakeWindow:
+    def __init__(self):
+        self.js = []
+
+    def evaluate_js(self, code):
+        self.js.append(code)
+
+
+def test_setters_persist():
+    api = VibeAPI(AppState())
+    api.set_guardian_mode("firm")
+    api.add_blocked_process("  Telegram ")
+    saved = config.load()
+    assert saved["guardian_mode"] == "firm"
+    assert "Telegram" in saved["blocked_processes"]
+
+
+def test_no_exe_suffix_added():
+    api = VibeAPI(AppState())
+    assert "slack" in api.add_blocked_process("slack")["processes"]
+
+
+def test_push_calls_the_function_the_dashboard_defines():
+    html = (config.UI_DIR / "index.html").read_text()
+    assert "window.vibeStateUpdate = function" in html
+
+    state = AppState()
+    state.current_track = "a `${alert(1)}` \\ track"
+    api = VibeAPI(state)
+    win = FakeWindow()
+    api._attach(win)
+    api._start_push_loop()
+    for _ in range(50):
+        if win.js:
+            break
+        state.wait(0.05)
+    state.shutdown()
+    code = win.js[0]
+    assert code.startswith("window.vibeStateUpdate(") and code.endswith(")")
+    payload = json.loads(code[len("window.vibeStateUpdate("):-1])
+    assert payload["currentTrack"] == "a `${alert(1)}` \\ track"
+
+
+def test_internal_objects_hidden_from_js():
+    api = VibeAPI(AppState())
+    public = [n for n in vars(api) if not n.startswith("_")]
+    assert public == []

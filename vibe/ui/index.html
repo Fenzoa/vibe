@@ -1269,10 +1269,10 @@
           ></div>
           <div>
             <div class="preview-name" id="backdrop-name">
-              Rainy Library — 4K Dynamic
+              Rainy Library
             </div>
             <div class="preview-meta" id="backdrop-meta">
-              Lively Wallpaper · 3840×2160 · Looping
+              Wallpaper · rainylibrary.jpg
             </div>
           </div>
         </div>
@@ -1284,7 +1284,7 @@
               <div class="toggle-row">
                 <div>
                   <div class="toggle-label">Dark / light mode</div>
-                  <div class="toggle-sub">Toggle Windows theme</div>
+                  <div class="toggle-sub">Light / dark desktop theme</div>
                 </div>
                 <label class="toggle">
                   <input id="tog-dark" type="checkbox" onchange="setDarkMode(this.checked)" />
@@ -1302,21 +1302,6 @@
                     type="checkbox"
                     checked
                     onchange="setAccentSync(this.checked)"
-                  />
-                  <span class="sl"></span>
-                </label>
-              </div>
-              <div class="toggle-row">
-                <div>
-                  <div class="toggle-label">Taskbar blur</div>
-                  <div class="toggle-sub">Mica / acrylic transparency</div>
-                </div>
-                <label class="toggle">
-                  <input
-                    id="tog-taskbar"
-                    type="checkbox"
-                    checked
-                    onchange="setTaskbarBlur(this.checked)"
                   />
                   <span class="sl"></span>
                 </label>
@@ -1503,7 +1488,7 @@
           <input
             id="proc-input"
             type="text"
-            placeholder="Add process to block (e.g. Discord.exe)"
+            placeholder="Add process to block (e.g. Discord)"
           />
           <button class="btn" onclick="addProc()">+ Block</button>
         </div>
@@ -1516,7 +1501,7 @@
               <div class="toggle-row">
                 <div>
                   <div class="toggle-label">Do not disturb</div>
-                  <div class="toggle-sub">Windows Focus Assist</div>
+                  <div class="toggle-sub">Silence notifications</div>
                 </div>
                 <label class="toggle">
                   <input
@@ -1529,7 +1514,7 @@
               </div>
               <div class="toggle-row">
                 <div>
-                  <div class="toggle-label">Hide taskbar</div>
+                  <div class="toggle-label">Hide panel</div>
                   <div class="toggle-sub">Remove visual clutter</div>
                 </div>
                 <label class="toggle">
@@ -1735,34 +1720,34 @@
     // Backdrop presets purely for UI
     const BACKDROPS = {
       Focus: {
-        name: "Rainy Library — 4K Dynamic",
-        meta: "Lively Wallpaper · 3840×2160 · Looping",
-        bg: "linear-gradient(135deg,#1a0a3c,#0a0220)",
+        name: "Rainy Library",
+        meta: "Wallpaper · rainylibrary.jpg",
+        bg: "center / cover no-repeat url('../../assets/wallpapers/rainylibrary.jpg')",
       },
       Chill: {
-        name: "Ocean Horizon — Dusk",
-        meta: "Lively Wallpaper · 3840×2160",
-        bg: "linear-gradient(135deg,#081a3c,#02101f)",
+        name: "Ocean Horizon",
+        meta: "Wallpaper · oceanhorizon.jpg",
+        bg: "center / cover no-repeat url('../../assets/wallpapers/oceanhorizon.jpg')",
       },
       Happy: {
-        name: "Golden Hour City",
-        meta: "Windows wallpaper · 2560×1440",
-        bg: "linear-gradient(135deg,#3c2a00,#1a1000)",
+        name: "Golden Hour",
+        meta: "Wallpaper · goldenhour.jpg",
+        bg: "center / cover no-repeat url('../../assets/wallpapers/goldenhour.jpg')",
       },
       Stress: {
-        name: "Amber Ember Glow",
-        meta: "Static · warm dark",
-        bg: "linear-gradient(135deg,#3c0000,#1a0800)",
+        name: "Amber Ember",
+        meta: "Wallpaper · amberember.jpg",
+        bg: "center / cover no-repeat url('../../assets/wallpapers/amberember.jpg')",
       },
       Sleep: {
-        name: "Moving Galaxy — 4K",
-        meta: "Lively Wallpaper · 3840×2160",
-        bg: "linear-gradient(135deg,#000820,#000010)",
+        name: "Moving Galaxy",
+        meta: "Wallpaper · movinggalaxy.jpg",
+        bg: "center / cover no-repeat url('../../assets/wallpapers/movinggalaxy.jpg')",
       },
     };
 
     // Python will call this from VibeAPI._start_push_loop via evaluate_js
-    window.__vibeStateUpdate = function (snapshot) {
+    window.vibeStateUpdate = function (snapshot) {
       vibeState = snapshot || {};
       applyState(snapshot || {});
       if (!firstStateReceived) {
@@ -1835,11 +1820,12 @@
       setToggle("tog-mute", s.muted);
       setToggle("tog-loop", s.infiniteLoop);
       setToggle("tog-dnd", s.dndEnabled);
-      setToggle("tog-hide", s.hideTaskbar);
+      setToggle("tog-hide", s.hidePanel);
+      setToggle("tog-ambient-rem", s.ambientReminders);
       setToggle("tog-kill", s.killOnDetect);
       setToggle("tog-dark", s.darkMode);
       setToggle("tog-accent", s.accentSync);
-      setToggle("tog-taskbar", s.taskbarBlur);
+      
       setToggle("tog-guardian", s.guardianEnabled);
 
       // Temperature
@@ -1964,7 +1950,7 @@
 
     async function applyCurrentVibe() {
       const vibe = vibeState.currentVibe || "Focus";
-      await safeCall("set_vibe", vibe);
+      await safeCall("reapply_vibe");
       toast("Applied " + vibe + " to system ✦");
     }
 
@@ -1977,7 +1963,7 @@
     }
 
     async function setTaskbarBlur(enabled) {
-      await safeCall("set_taskbar_blur", !!enabled);
+      /* removed: no Cinnamon equivalent */
     }
 
     async function setTemperature(kelvin) {
@@ -2022,7 +2008,7 @@
     }
 
     async function setHideTaskbar(hidden) {
-      await safeCall("set_hide_taskbar", !!hidden);
+      await safeCall("set_hide_panel", !!hidden);
     }
 
     async function setKillOnDetect(enabled) {
@@ -2035,7 +2021,6 @@
       const raw = inp.value.trim();
       if (!raw) return;
       let name = raw;
-      if (!name.toLowerCase().endsWith(".exe")) name += ".exe";
       const res = await safeCall("add_blocked_process", name);
       if (res?.processes) {
         renderProcList(res.processes);
@@ -2089,7 +2074,7 @@
     }
 
     function setAmbientReminders(enabled) {
-      // UI only: if turned off, we keep minutes but don't change backend flag separately
+      safeCall("set_ambient_reminders", !!enabled);
       if (!enabled) toast("Ambient reminders paused");
     }
 
