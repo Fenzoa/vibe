@@ -24,6 +24,13 @@ UI_DIR = PACKAGE_DIR / "ui"
 
 
 def _xdg(var: str, default: str) -> Path:
+    # VIBE_HOME moves only Vibe's own folders (for tests and trial runs).
+    # Never override XDG_CONFIG_HOME for that: dconf reads its database from
+    # there but writes through the dconf service, which would read defaults
+    # and write them to the real desktop.
+    home = os.environ.get("VIBE_HOME")
+    if home:
+        return Path(home) / {".config": "config", ".local/share": "data"}.get(default, "state")
     value = os.environ.get(var)
     base = Path(value) if value else Path.home() / default
     return base / "vibe"
