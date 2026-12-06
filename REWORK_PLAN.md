@@ -1,0 +1,201 @@
+# Vibe — Rework Plan
+
+Status: draft, 2026-12-06 · Branch: `linux-port`
+
+## 1. Goal
+
+Turn Vibe into a Linux app for Linux Mint (Cinnamon, X11) that:
+
+- changes the desktop for each mood and **always puts it back** when it stops
+- plays music from **your Spotify playlists**, one playlist per mood, with binaural tones and ambient sound on top
+- blocks distracting apps and interrupts you with a Guardian screen you can actually get through
+- records honest stats about your time
+- has a redesigned "instrument panel" interface where every control does something real
+
+Windows support is dropped.
+
+## 2. Where the project stands
+
+About 2,700 lines of Python plus one 2,300-line HTML dashboard. The overall structure is good: one shared state object, one thread per module, and a JS↔Python API. The problems are individual bugs, a Windows-only system layer, and a dashboard that promises things the code doesn't do.
+
+| File | What it does | Verdict |
+|---|---|---|
+| `main.py` | Starts the threads, opens the window, single-instance check | **Keep, adjust.** Clean shutdown, Linux lock file, saved settings |
+| `vibe_api.py` | JS↔Python bridge | **Keep, fix.** Broken update call, new endpoints |
+| `vibe_sonic.py` | Local music, binaural tones, ambient sound | **Split.** Keep the binaural and ambient engine, add a Spotify source, stream local files |
+| `vibe_chameleon.py` | Wallpaper, theme, accent colour, screen colour temperature (all Windows) | **Rewrite** as a Cinnamon backend with save and restore |
+| `vibe_sentinel.py` | Process watchdog, analytics database, Do Not Disturb / taskbar (Windows) | **Split.** Keep the watchdog and database (fixed), move the OS calls to the Linux backend |
+| `vibe_guardian.py` | Tkinter full-screen overlay, oath typing | **Rework.** Unlock flow, real quotes, move the overlay into the web UI |
+| `dashboard/index.html` | Everything in the UI, in one file | **Redesign** and split into HTML, CSS and JS |
+
+Checked on this machine: Linux Mint 22.3, Cinnamon, X11, one 1920×1080 screen. WebKit2GTK 4.1, `python3-gi` and `python3-dbus` are installed. **`python3-tk` is not installed.** Spotify is installed as a Flatpak (`com.spotify.Client`). All the Cinnamon settings this plan relies on exist and can be read (see §5.2).
+
+## 3. Problems the rework must fix
+
+The full review is in the conversation log. Short version, grouped by where each fix happens:
+
+**Breaks the app today**
+- The dashboard never updates after it loads: Python calls `window.vibeStateUpdate`, but the page defines `__vibeStateUpdate` (`vibe_api.py:59`, `index.html:1765`)
+- The ambient files the code expects (`rain.wav` and the rest) don't exist. The repo ships `ambient_song1/2.mp3`
+- `pywebview` is missing from the install command
+
+**Leaves the system changed**
+- Closing the window kills the module threads before they clean up
+- The wallpaper, theme and accent colour are overwritten and never restored
+- Settings aren't saved anywhere: the block list, books and volumes reset on every start
+
+**Wrong behaviour**
+- Analytics adds minutes to every unfinished session with the same mood, so a crashed run doubles the count (confirmed: 10 minutes recorded as 20)
+- An unlocked app is flagged again 30 s later, forever
+- Two oath passages contain "—", so they can't be typed. Oath mode has no exit
+- Oath passages add invented sentences to real quotes and attribute them to the author
+- The binaural loop fades to about 5% every 30 s (an audible pulse), and its volume is applied twice
+- Each song is decoded entirely into memory before playing (about 100 MB for a long track)
+
+**UI that promises too much**
+- These controls have no effect: dark mode, accent colour, taskbar blur, Do Not Disturb and hide-taskbar toggles, the "Apply vibe" button, the ambient-reminder toggle, the "unlocks" stat
+- The wallpaper card claims "Lively · 4K Dynamic" files that don't exist
+- The red "blocked process" banner is always visible
+- The fonts load from a CDN, so they're missing offline
+
+**Housekeeping**
+- The log file, database and settings are written into the code folder
+- The music files have no source or licence listed (only the wallpapers are credited). Check before publishing the repo
+
+## 4. Target architecture
+
+```
+vibe/
+  app.py                 entry point: lock file, load config, start services, open window
+  state.py               AppState (unchanged idea) + typed config load/save
+  config.py              paths: ~/.config/vibe, ~/.local/share/vibe, ~/.local/state/vibe
+  platform/
+    base.py              Desktop interface: snapshot(), apply(mood), restore()
+    cinnamon.py          gsettings-based implementation
+    dryrun.py            logs what it would do, touches nothing (dev + tests)
+  services/
+    theme.py             (was Chameleon) calls platform on mood change / control change
+    audio.py             binaural + ambient engine (pygame), local fallback music via mixer.music
+    spotify/
+      mpris.py           D-Bus control of the desktop app: play/pause/next, now playing, OpenUri
+      webapi.py          PKCE login, list playlists, start playlist, volume, shuffle
+    blocker.py           (was Sentinel watchdog) psutil scan, unlock grants, kill/flag
+    guardian.py          decides when to intervene; overlay is a pywebview window
+    analytics.py         SQLite, per-session accounting, daily/weekly queries
+  api.py                 JS bridge; one method per real action
+  ui/
+    index.html, guardian.html
+    css/, js/, fonts/    local fonts, no CDN
+tests/
+```
+
+Key decisions:
+
+1. **Save and restore are built in, and survive crashes.** Before changing anything, the app writes the user's current desktop settings to `~/.local/state/vibe/restore.json`. A clean exit restores them and deletes the file. If the file is still there at the next start, the app restores from it first, which covers crashes and `kill -9`. A small `vibe --restore` command does the same by hand.
+2. **Dry-run backend.** `vibe --dry-run` runs everything except the desktop changes. Development and tests use it so your real desktop isn't touched until we choose.
+3. **Guardian overlay moves from Tkinter to a second pywebview window** (full-screen, always on top). That removes the `python3-tk` dependency and lets the overlay share the new design. Nothing is lost: Tk's `grab_set` only grabbed input inside the app, never system-wide.
+4. **Settings saved** as JSON in `~/.config/vibe/config.json`, rewritten on each change.
+5. **Clean shutdown.** Services get a shared stop event, and `app.py` waits for them (with a timeout) before exiting.
+6. **Python environment:** a venv created with `--system-site-packages` so it can use the system `gi` (GTK/WebKit) and `dbus`. Extra pip packages: `pywebview`, `pygame`, `numpy`, `psutil`, `requests`.
+
+## 5. Feature specs
+
+### 5.1 Moods
+
+Focus, Chill, Happy, Stress, Sleep stay. Each mood sets: wallpaper, light/dark, Mint-Y accent variant, night-light temperature, Spotify playlist, binaural wave, ambient track, and Guardian strictness (optional override).
+
+### 5.2 Desktop changes (Cinnamon)
+
+All of these were checked on this machine:
+
+| Feature | Setting | Notes |
+|---|---|---|
+| Wallpaper | `org.cinnamon.desktop.background picture-uri` | file URI |
+| Dark/light | `org.x.apps.portal color-scheme` + theme name | `prefer-dark` / `prefer-light` |
+| Accent colour | `org.cinnamon.desktop.interface gtk-theme`, `org.cinnamon.theme name` | Mint-Y variants: Purple, Blue, Sand, Red, Teal, … (dark and light) |
+| Colour temperature | `org.cinnamon.settings-daemon.plugins.color night-light-*` | Fallback `xrandr --gamma` (X11 only) if Night Light can't be forced on. Test both |
+| Do Not Disturb | `org.cinnamon.desktop.notifications display-notifications` | `false` = DND |
+| Hide panel | `org.cinnamon panels-autohide` | e.g. `['1:true','2:true']`; keep your panel IDs |
+| Taskbar blur | none | **Remove** the control |
+
+Accent per mood: Focus → Purple, Chill → Blue, Happy → Sand, Stress → Red, Sleep → Teal.
+
+### 5.3 Music and Spotify (Premium)
+
+- **Login (one time):** you create a free app on the Spotify developer dashboard and paste its client ID into Vibe. Login uses the PKCE flow (no client secret) with redirect `http://127.0.0.1:8888/callback`. Scopes: `playlist-read-private`, `playlist-read-collaborative`, `user-read-playback-state`, `user-modify-playback-state`. The refresh token is stored in the system keyring if available, otherwise in a `0600` file.
+- **Mood ↔ playlist:** the dashboard lists your playlists, and you assign one to each mood. Switching mood starts that playlist (shuffle optional) on the desktop app.
+- **Playback:** the Web API starts the playlist, sets volume and selects the device. MPRIS over D-Bus provides instant now-playing info and handles play/pause/next even when the Web API is offline. If Spotify isn't running, Vibe can start it (`flatpak run com.spotify.Client`) and wait for it to appear on D-Bus.
+- **Mixer:** the Music fader controls Spotify's volume. Binaural and Ambient stay local (pygame), layered on top.
+- **Guardian link (optional):** lower the music while an overlay is showing.
+- **Local fallback:** if Spotify isn't connected, play the local mood folders, streamed with `mixer.music`.
+- Remove Spotify from the default block list.
+- Spotify no longer gives new apps its audio-features and recommendations APIs, so "pick songs by energy" isn't possible. The user chooses playlists.
+
+### 5.4 Binaural and ambient sound
+
+- Generate the tone without the fade (whole cycles in 30 s make a seamless loop), at a fixed safe level. The channel volume is the only volume control.
+- Ambient: per-mood file if `assets/audio/ambient/<mood>.*` exists, otherwise a shared track. Ship sensible defaults.
+- Describe binaural beats neutrally in the UI ("tone layer"), without claiming effects on the brain.
+
+### 5.5 Blocker
+
+- Linux process matching by name, executable path and Flatpak ID. Example defaults: `Discord`, `steam`, `com.discordapp.Discord`, Epic via Heroic/Lutris.
+- **Unlock grants:** passing the Guardian allows that app for N minutes (default 15). The blocker skips it until the grant expires. Stats record grants as "unlocks".
+- Kill mode: SIGTERM, then SIGKILL after 3 s. No root needed for your own processes.
+- Optional schedule: blocking active only during Focus/Stress, or always.
+
+### 5.6 Guardian
+
+- Modes: **Gentle** (pause 10 s, then continue), **Firm** (30 s pause), **Oath** (type a passage to unlock). The UI states what each one does.
+- Oath can always be ended with "Close the app instead": the blocked app is closed and the overlay goes away. Typing ignores dash and curly-quote differences.
+- **Quotes:** only verified, real text. Oath passages come from public-domain translations checked against Project Gutenberg (Meditations, Jane Eyre, Crime and Punishment, Thoreau, Seneca, …). Copyrighted books get short quotes only. You can add your own passages. Every entry gets the correct book and chapter.
+- The ambient reminder toggle is wired to the backend.
+
+### 5.7 Analytics
+
+- Minutes are added per session ID. Unfinished sessions are closed at startup.
+- Views: today / this week, time per mood, intercepts and unlocks per app, Guardian outcomes (stayed / unlocked / closed).
+
+## 6. UI redesign — "Instrument panel"
+
+Direction: like a piece of audio hardware. A single screen at 1080×720 (minimum 900×620), with no tabs for the main controls.
+
+- **Top strip:** VIBE wordmark, status light, a mood selector shaped like a rotary switch with five detents, the session timer as a segment display, and a stop button.
+- **Channel strip:** four vertical channels: MUSIC (Spotify, fader and transport), TONE (binaural fader and wave switch α/β/θ/δ), AMBIENT (fader and track), GUARD (mode switch, on light, intercept counter).
+- **Lower deck:** the block list as a patch bay (one row per app, with an on light) and a weekly meter bank instead of the bar chart.
+- **Settings drawer:** desktop toggles, Spotify login, playlist per mood, books and passages.
+- **Visual system:** near-black panel with subtle grain, hairline borders, mono labels in small caps, **one signal colour** (amber) for active states. The mood colour appears only on the mood selector and the status light. No gradients, glow or emoji. Bundled fonts: IBM Plex Mono and IBM Plex Sans (OFL).
+- **Guardian overlay** in the same style: dark, a large serif quote (this is the one place a serif is used), mode-specific controls.
+- **Accessibility:** keyboard-operable faders and switches, visible focus, AA contrast, reduced-motion support.
+- **Process:** finalise one reference mockup with you, then build section by section with before/after screenshots.
+
+## 7. Phases
+
+Each phase ends in a runnable state and a commit on `linux-port`.
+
+| # | Phase | Contents | Done when |
+|---|---|---|---|
+| 0 | Setup | venv, `requirements.txt`, `--dry-run`, logging/config paths, pytest scaffold | `python -m vibe --dry-run` opens the old dashboard on Linux |
+| 1 | Core fixes | Push-update fix, analytics accounting, clean shutdown, saved settings, binaural fade/volume, ambient lookup | Tests pass; the dashboard shows the timer ticking live |
+| 2 | Linux desktop layer | `platform/cinnamon.py` with save/restore + crash recovery, theme service, DND and panel autohide | Switching mood changes the desktop; quit **and** `kill -9` both end with your original desktop back |
+| 3 | Blocker + Guardian | Linux process matching, unlock grants, kill mode, overlay as pywebview window, oath exit, verified quotes | Launching a blocked app shows the overlay once; unlocking allows the app for N min |
+| 4 | Spotify | PKCE login, playlist list, playlist per mood, Web API playback + MPRIS now-playing, local fallback | Switching mood starts the right playlist; the music fader moves Spotify's volume |
+| 5 | UI redesign | Instrument-panel UI per §6, split files, local fonts, every control real | Approved mockup matched; no dead controls |
+| 6 | Packaging + docs | `install.sh`, `.desktop` file, optional autostart, README rewrite, asset licences | A fresh install on Mint works from the README alone |
+
+Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase 5 two to three sessions with review rounds, phase 6 one session.
+
+## 8. Testing
+
+- **Unit tests** (pytest): analytics accounting, unlock grants, oath matching, process matching, config load/save, restore-file logic, binaural seam.
+- **Dry-run integration:** full app with the dry-run desktop and a fake Spotify.
+- **Manual checks on this machine** for phases 2–4, each with a written checklist. Phase 2 restore is tested with a normal quit, a crash, and `kill -9`.
+- **UI:** headless screenshots per section, before and after.
+
+## 9. Risks and open questions
+
+- **Night Light may not apply on demand** (it follows its schedule). Fallback: `xrandr --gamma`. Decide after a test in phase 2.
+- **Spotify developer apps** are limited to allow-listed users in development mode. Fine for personal use; sharing Vibe would mean each user brings their own client ID.
+- **Wayland:** the full-screen overlay and gamma fallback rely on X11. If Mint moves Cinnamon to Wayland later, the overlay becomes easier to dismiss.
+- **Repo ownership:** is `Fenzoa/vibe` yours? It decides whether we push the branch and open a PR, or keep a fork.
+- **Music licences** for the bundled MP3s are unknown.
