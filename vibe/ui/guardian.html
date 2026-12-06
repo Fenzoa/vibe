@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Vibe Guardian</title>
+<style>
+  :root {
+    --bg: #0c0c0d;
+    --panel: #121214;
+    --line: #26262a;
+    --text: #e9e6df;
+    --dim: #8b8880;
+    --faint: #4a4844;
+    --signal: #f2a93b;
+    --signal-ink: #1a1206;
+    --error: #e5604f;
+    --mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+    --sans: "IBM Plex Sans", "Ubuntu", "DejaVu Sans", system-ui, sans-serif;
+    --serif: "IBM Plex Serif", "DejaVu Serif", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 var(--sans);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    /* fine grain, like a powder-coated faceplate */
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .label {
+    font: 500 11px/1 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  header, footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 40px;
+  }
+  header { border-bottom: 1px solid var(--line); }
+  footer { border-top: 1px solid var(--line); }
+  .lamp {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--signal); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35);
+    margin-right: 10px; vertical-align: 1px;
+  }
+  main {
+    width: min(780px, calc(100vw - 80px));
+    margin: auto;
+    padding: 40px 0;
+  }
+  .event { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .chip {
+    font: 500 12px/1 var(--mono); color: var(--text);
+    border: 1px solid var(--line); background: var(--panel);
+    padding: 7px 10px; border-radius: 3px;
+  }
+  .lede { color: var(--dim); margin: 0 0 44px; }
+  blockquote {
+    margin: 0;
+    font: 400 clamp(24px, 2.6vw, 34px)/1.42 var(--serif);
+    color: var(--text);
+    text-wrap: pretty;
+  }
+  blockquote .ok { color: var(--text); }
+  blockquote .bad { color: var(--error); text-decoration: underline; text-decoration-thickness: 1px; }
+  blockquote .todo { color: var(--faint); }
+  .source { margin: 22px 0 0; color: var(--dim); font-size: 14px; }
+  .source cite { font-style: italic; }
+
+  .oath { margin-top: 40px; display: none; }
+  .oath.on { display: block; }
+  .oath textarea {
+    width: 100%; min-height: 96px; resize: none;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 3px;
+    padding: 14px 16px; font: 15px/1.55 var(--mono);
+    outline: none; user-select: text;
+  }
+  .oath textarea:focus { border-color: var(--dim); }
+  .meter { height: 2px; background: var(--line); margin-top: 10px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--signal); transition: width .12s linear; }
+  .meta { display: flex; justify-content: space-between; margin-top: 8px; }
+
+  .actions { display: flex; gap: 12px; margin-top: 40px; flex-wrap: wrap; }
+  button {
+    font: 500 13px/1 var(--mono); letter-spacing: .06em;
+    border-radius: 3px; padding: 14px 18px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--text);
+  }
+  button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+  button.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+  button:disabled { cursor: default; color: var(--faint); border-color: var(--line); background: transparent; }
+  .error { color: var(--error); margin-top: 14px; min-height: 1.5em; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
+</style>
+</head>
+<body>
+  <header>
+    <span class="label"><span class="lamp"></span>Vibe / Guardian</span>
+    <span class="label" id="mode-label"></span>
+  </header>
+
+  <main>
+    <div class="event">
+      <span class="label" id="kind-label">Intercept</span>
+      <span class="chip" id="app-chip" hidden></span>
+    </div>
+    <p class="lede" id="lede"></p>
+
+    <blockquote id="quote" aria-live="off"></blockquote>
+    <p class="source" id="source"></p>
+
+    <section class="oath" id="oath">
+      <p class="label" id="oath-label" style="margin:0 0 12px">Type the passage to unlock</p>
+      <textarea id="typed" spellcheck="false" autocomplete="off"
+                aria-label="Type the passage exactly"></textarea>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="meta">
+        <span class="label" id="matched">0% matched</span>
+        <span class="label">Plain - and ' and " are fine</span>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="primary" id="btn-primary"></button>
+      <button id="btn-secondary"></button>
+    </div>
+    <div class="error" id="error" role="status"></div>
+  </main>
+
+  <footer>
+    <span class="label" id="foot-left"></span>
+    <span class="label">Literary guardian</span>
+  </footer>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const EQUIV = { "—": "-", "–": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "." };
+  const norm = (s) => s.replace(/[—–‘’“”…]/g, (c) => EQUIV[c]);
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  let S = null;          // session from Python
+  let remaining = 0;     // seconds left in the pause
+  let busy = false;
+
+  window.addEventListener("pywebviewready", async () => {
+    S = await window.pywebview.api.get_session();
+    if (!S) return;
+    render();
+    remaining = S.waitSeconds;
+    tick();
+    if (remaining > 0) {
+      const t = setInterval(() => { remaining -= 1; tick(); if (remaining <= 0) clearInterval(t); }, 1000);
+    }
+  });
+
+  function render() {
+    const app = S.app || "";
+    const modeText = { gentle: "Gentle · 10 s pause", firm: "Firm · 30 s pause", oath: "Oath · type to unlock" }[S.mode];
+    $("mode-label").textContent = S.kind === "ambient" ? "Reminder" : modeText;
+    $("foot-left").textContent = `${S.vibe} session`;
+
+    if (S.kind === "ambient") {
+      $("kind-label").textContent = "Reminder";
+      $("lede").textContent = "A short pause. Read this, then get back to it.";
+    } else {
+      $("kind-label").textContent = "Intercept";
+      $("app-chip").hidden = false;
+      $("app-chip").textContent = app;
+      $("lede").textContent = `${app} was opened during your ${S.vibe} session.`;
+    }
+
+    renderQuote("");
+    const tr = S.translator ? ` · tr. ${esc(S.translator)}` : "";
+    const where = S.where ? `, ${esc(S.where)}` : "";
+    $("source").innerHTML = `— ${esc(S.author)}, <cite>${esc(S.book)}</cite>${where}${tr}`;
+
+    const p = $("btn-primary"), s = $("btn-secondary");
+    if (S.kind === "ambient") {
+      p.onclick = () => send("dismiss");
+      s.hidden = true;
+    } else {
+      p.textContent = `Close ${app}`;
+      p.onclick = () => send("close");
+      s.onclick = () => send("unlock", S.mode === "oath" ? $("typed").value : "");
+    }
+
+    if (S.kind !== "ambient" && S.mode === "oath") {
+      $("oath").classList.add("on");
+      $("oath-label").textContent = `Type the passage to open ${app} for ${S.unlockMinutes} min`;
+      const ta = $("typed");
+      ta.addEventListener("paste", (e) => e.preventDefault());
+      ta.addEventListener("drop", (e) => e.preventDefault());
+      ta.addEventListener("input", onType);
+      ta.focus();
+    } else {
+      p.focus();
+    }
+  }
+
+  function renderQuote(typed) {
+    const text = S.text;
+    if (!typed) { $("quote").textContent = text; return; }
+    const a = norm(typed), b = norm(text);
+    let html = "";
+    for (let i = 0; i < text.length; i++) {
+      const ch = esc(text[i]);
+      if (i >= typed.length) html += `<span class="todo">${esc(text.slice(i))}</span>`;
+      else html += `<span class="${a[i] === b[i] ? "ok" : "bad"}">${ch}</span>`;
+      if (i >= typed.length) break;
+    }
+    $("quote").innerHTML = html;
+  }
+
+  function onType() {
+    const typed = $("typed").value;
+    renderQuote(typed);
+    const a = norm(typed), b = norm(S.text);
+    let good = 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] === b[i]) good++;
+    const pct = Math.floor((good / b.length) * 100);
+    $("meter").style.width = pct + "%";
+    $("matched").textContent = `${pct}% matched`;
+    tick();
+  }
+
+  function tick() {
+    const p = $("btn-primary"), s = $("btn-secondary");
+    if (S.kind === "ambient") {
+      p.disabled = remaining > 0;
+      p.textContent = remaining > 0 ? `Back to work in ${remaining}s` : "Back to work";
+      return;
+    }
+    const mins = `${S.unlockMinutes} min`;
+    if (S.mode === "oath") {
+      const done = norm($("typed").value) === norm(S.text);
+      s.disabled = !done;
+      s.textContent = done ? `Unlock for ${mins}` : "Unlock (finish the passage)";
+    } else {
+      s.disabled = remaining > 0;
+      s.textContent = remaining > 0 ? `Open anyway in ${remaining}s` : `Open anyway · ${mins}`;
+    }
+  }
+
+  async function send(outcome, typed = "") {
+    if (busy) return;
+    busy = true;
+    $("error").textContent = "";
+    const res = await window.pywebview.api.resolve(outcome, typed);
+    if (!res || !res.ok) {
+      $("error").textContent = (res && res.error) || "Something went wrong.";
+      busy = false;
+    }
+  }
+
+  // Escape must not close a full-screen overlay.
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") e.preventDefault(); });
+</script>
+</body>
+</html>

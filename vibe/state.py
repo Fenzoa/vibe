@@ -69,8 +69,11 @@ class AppState:
     guardian_mode: str = "gentle"
     guardian_enabled: bool = True
     selected_books: list[str] = field(
-        default_factory=lambda: ["Meditations", "Jane Eyre", "Crime and Punishment"]
+        default_factory=lambda: ["Meditations", "Walden", "The Enchiridion"]
     )
+    unlock_minutes: int = 15
+    # app name -> unix time its unlock grant ends (runtime only)
+    unlocked_until: dict[str, float] = field(default_factory=dict)
     ambient_reminders: bool = True
     ambient_reminder_min: int = 45
 
@@ -78,12 +81,24 @@ class AppState:
     session_start: float = field(default_factory=time.time)
     intercept_count: int = 0
     oath_count: int = 0
+    unlock_count: int = 0
 
     # Blocker -> Guardian bridge
     sentinel_intercept_event: threading.Event = field(default_factory=threading.Event, repr=False)
     last_intercepted: Optional[str] = None
 
     # ── lifecycle ────────────────────────────────────────────────────────────
+
+    def is_unlocked(self, app: str, now: Optional[float] = None) -> bool:
+        until = self.unlocked_until.get(app.lower())
+        return until is not None and (now or time.time()) < until
+
+    def grant_unlock(self, app: str, minutes: Optional[int] = None) -> float:
+        until = time.time() + 60 * (minutes or self.unlock_minutes)
+        with self.lock:
+            self.unlocked_until[app.lower()] = until
+            self.unlock_count += 1
+        return until
 
     def shutdown(self) -> None:
         """Ask every service to stop. Safe to call more than once."""

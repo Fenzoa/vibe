@@ -90,6 +90,8 @@ class VibeAPI:
             "ambientReminderMin": s.ambient_reminder_min,
             "interceptCount": s.intercept_count,
             "oathCount": s.oath_count,
+            "unlockCount": s.unlock_count,
+            "unlockMinutes": s.unlock_minutes,
             "sessionElapsed": f"{h:02d}:{m:02d}:{sec:02d}",
         }
 
@@ -244,6 +246,17 @@ class VibeAPI:
     def set_guardian_enabled(self, enabled: bool) -> dict[str, Any]:
         with self._state.lock:
             self._state.guardian_enabled = bool(enabled)
+        return self._changed()
+
+    def get_books(self) -> dict[str, Any]:
+        """Books that have verified passages."""
+        from .services.guardian import available_books, load_passages
+
+        return {"ok": True, "books": available_books(load_passages())}
+
+    def set_unlock_minutes(self, minutes: int) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.unlock_minutes = max(1, min(240, int(minutes)))
         return self._changed()
 
     def set_ambient_reminders(self, enabled: bool) -> dict[str, Any]:

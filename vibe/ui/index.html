@@ -1669,7 +1669,7 @@
                 <div class="card-sub">oaths taken</div>
               </div>
               <div class="card">
-                <div class="card-value" id="g-stayed">—</div>
+                <div class="card-value" id="g-unlocks">0</div>
                 <div class="card-sub">unlocks</div>
               </div>
             </div>
@@ -1815,6 +1815,7 @@
         "Oaths: " + (s.oathCount ?? 0);
       document.getElementById("g-intercepts").textContent = s.interceptCount ?? 0;
       document.getElementById("g-oaths").textContent = s.oathCount ?? 0;
+      document.getElementById("g-unlocks").textContent = s.unlockCount ?? 0;
 
       // Basic toggles
       setToggle("tog-mute", s.muted);

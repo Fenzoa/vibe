@@ -73,6 +73,7 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "selected_books",
     "ambient_reminders",
     "ambient_reminder_min",
+    "unlock_minutes",
 )
 
 

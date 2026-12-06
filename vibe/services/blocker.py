@@ -16,25 +16,28 @@ ANALYTICS_FLUSH_S = 30
 COOLDOWN_S = 30.0
 
 
-def _matches(proc_name: str, blocked_lower: set[str]) -> bool:
+def match_blocked(proc_name: str, blocked_names: list[str]) -> Optional[str]:
+    """Return the block-list entry this process belongs to, if any."""
     name = proc_name.lower()
-    # Linux truncates process names to 15 characters, so also accept a
-    # blocked name that the running name is a 15-char prefix of.
-    return name in blocked_lower or (
-        len(name) == 15 and any(b.startswith(name) for b in blocked_lower)
-    )
+    for entry in blocked_names:
+        b = entry.lower()
+        # Linux truncates process names to 15 characters.
+        if name == b or (len(name) == 15 and b.startswith(name)):
+            return entry
+    return None
 
 
 def scan_processes(blocked_names: list[str], kill: bool = False) -> list[tuple[str, int]]:
-    """Return (name, pid) for every running blocked process; terminate them if kill."""
-    blocked_lower = {n.lower() for n in blocked_names}
+    """Return (block-list entry, pid) for every running blocked process;
+    terminate them if kill."""
     found: list[tuple[str, int]] = []
     to_kill: list[psutil.Process] = []
     for proc in psutil.process_iter(["name", "pid"]):
         try:
             pname: Optional[str] = proc.info.get("name")
-            if pname and _matches(pname, blocked_lower):
-                found.append((pname, proc.pid))
+            entry = match_blocked(pname, blocked_names) if pname else None
+            if entry:
+                found.append((entry, proc.pid))
                 if kill:
                     to_kill.append(proc)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
@@ -54,6 +57,11 @@ def scan_processes(blocked_names: list[str], kill: bool = False) -> list[tuple[s
         for p in to_kill:
             log.info("Closed blocked process PID %d", p.pid)
     return found
+
+
+def close_app(name: str) -> int:
+    """Close every process of a blocked app. Returns how many were found."""
+    return len(scan_processes([name], kill=True))
 
 
 class BlockerModule:
@@ -119,7 +127,11 @@ class BlockerModule:
 
     def _watchdog(self, vibe: str) -> None:
         kill = bool(self.state.kill_on_detect)
-        found = scan_processes(list(self.state.blocked_processes), kill=kill)
+        now = time.time()
+        names = [n for n in self.state.blocked_processes if not self.state.is_unlocked(n, now)]
+        if not names:
+            return
+        found = scan_processes(names, kill=kill)
         seen: set[str] = set()
         for proc_name, _pid in found:
             if proc_name in seen:

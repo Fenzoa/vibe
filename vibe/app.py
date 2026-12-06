@@ -19,6 +19,9 @@ log = logging.getLogger("vibe.app")
 
 SHUTDOWN_TIMEOUT_S = 8.0
 
+# Set once the pywebview GUI loop is running; extra windows wait for it.
+UI_READY = threading.Event()
+
 
 def setup_logging(debug: bool) -> None:
     config.ensure_dirs()
@@ -67,12 +70,13 @@ def run_blocker(state: AppState, desktop: Desktop) -> None:
 
 
 def run_guardian(state: AppState, desktop: Desktop) -> None:
-    try:
-        from .services.guardian import GuardianModule
-    except ImportError as e:
-        log.warning("Guardian disabled (%s).", e)
-        return
-    GuardianModule(state).run()
+    from .overlay import WebviewOverlay
+    from .services.guardian import GuardianModule
+
+    overlay = WebviewOverlay(UI_READY)
+    guardian = GuardianModule(state, overlay)
+    overlay.resolver = guardian.resolve
+    guardian.run()
 
 
 SERVICES: dict[str, Callable[[AppState, Desktop], None]] = {
@@ -119,6 +123,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     p.add_argument("--dry-run", action="store_true",
                    help="run everything but leave the desktop untouched")
     p.add_argument("--debug", action="store_true", help="verbose log + web inspector")
+    p.add_argument("--test-guardian", metavar="APP", nargs="?", const="TestApp",
+                   help="open the Guardian overlay for a fake app a few seconds after start")
     p.add_argument("--restore", action="store_true",
                    help="put back desktop settings left behind by a crash, then exit")
     return p.parse_args(argv)
@@ -189,9 +195,20 @@ def main(argv: Optional[list[str]] = None) -> None:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
+    def on_ui_ready() -> None:
+        UI_READY.set()
+        api._start_push_loop()
+        if args.test_guardian:
+            def fire() -> None:
+                if not state.wait(3):
+                    with state.lock:
+                        state.last_intercepted = args.test_guardian
+                    state.sentinel_intercept_event.set()
+            threading.Thread(target=fire, daemon=True).start()
+
     log.info("Opening window.")
     try:
-        webview.start(api._start_push_loop, gui="gtk", debug=args.debug)
+        webview.start(on_ui_ready, gui="gtk", debug=args.debug)
     finally:
         shutdown(state, desktop, original, threads)
 
