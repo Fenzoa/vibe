@@ -12,6 +12,8 @@ from typing import Any
 
 class Desktop(ABC):
     name = "base"
+    # Whether begin() keeps a crash-recovery file for this backend.
+    crash_safe = True
 
     # ── save / restore ───────────────────────────────────────────────────────
 

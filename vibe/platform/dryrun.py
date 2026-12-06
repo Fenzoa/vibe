@@ -12,6 +12,7 @@ log = logging.getLogger("vibe.platform.dryrun")
 
 class DryRunDesktop(Desktop):
     name = "dry-run"
+    crash_safe = False  # nothing real to recover
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []

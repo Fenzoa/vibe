@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 
 from . import config
 from .platform import Desktop, get_desktop
+from .platform import restore as desktop_restore
 from .state import AppState
 
 log = logging.getLogger("vibe.app")
@@ -118,6 +119,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     p.add_argument("--dry-run", action="store_true",
                    help="run everything but leave the desktop untouched")
     p.add_argument("--debug", action="store_true", help="verbose log + web inspector")
+    p.add_argument("--restore", action="store_true",
+                   help="put back desktop settings left behind by a crash, then exit")
     return p.parse_args(argv)
 
 
@@ -129,6 +132,12 @@ def main(argv: Optional[list[str]] = None) -> None:
     if lock is None:
         print("Vibe is already running.", file=sys.stderr)
         sys.exit(0)
+
+    if args.restore:
+        desktop = get_desktop(args.dry_run)
+        done = desktop_restore.recover(desktop)
+        print("Desktop settings restored." if done else "Nothing to restore.")
+        return
 
     try:
         import webview
@@ -142,7 +151,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     state.apply_settings(config.load())
     desktop = get_desktop(args.dry_run)
     log.info("Desktop backend: %s", desktop.name)
-    original = desktop.snapshot()
+    original = desktop_restore.begin(desktop)
 
     threads: dict[str, threading.Thread] = {}
     for name in SERVICES:
@@ -196,10 +205,10 @@ def shutdown(state: AppState, desktop: Desktop, original: dict[str, Any],
         if t.is_alive():
             log.warning("%s did not stop in time.", name)
     try:
-        desktop.restore(original)
+        desktop_restore.end(desktop, original)
         log.info("Desktop settings restored.")
     except Exception:
-        log.exception("Restoring desktop settings failed.")
+        log.exception("Restoring desktop settings failed; run `python -m vibe --restore`.")
     state.save()
     log.info("Vibe exited.")
 
