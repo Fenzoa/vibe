@@ -79,11 +79,18 @@ def run_guardian(state: AppState, desktop: Desktop) -> None:
     guardian.run()
 
 
+def run_activity(state: AppState, desktop: Desktop) -> None:
+    from .services.activity import ActivityModule
+
+    ActivityModule(state).run()
+
+
 SERVICES: dict[str, Callable[[AppState, Desktop], None]] = {
     "Theme": run_theme,
     "Audio": run_audio,
     "Blocker": run_blocker,
     "Guardian": run_guardian,
+    "Activity": run_activity,
 }
 
 
@@ -174,7 +181,7 @@ def main(argv: Optional[list[str]] = None) -> None:
                      name="HealthMonitor", daemon=True).start()
 
     index = config.UI_DIR / "index.html"
-    api = VibeAPI(state, spotify)
+    api = VibeAPI(state, spotify, desktop=desktop, original=original)
     window = webview.create_window(
         title="Vibe",
         url=index.as_uri(),

@@ -325,6 +325,9 @@ class SpotifyService:
                     "art": images[-1]["url"] if images else None,
                     "playing": bool(pb.get("is_playing")),
                     "source": "spotify",
+                    "length": (item.get("duration_ms") or 0) / 1000 or None,
+                    "position": (pb.get("progress_ms") or 0) / 1000,
+                    "at": now,
                 }
         if np is not None:
             with self.state.lock:

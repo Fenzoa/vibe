@@ -36,6 +36,11 @@ class AnalyticsDB:
                     action  TEXT    NOT NULL,
                     ts      REAL    NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS activity (
+                    minute  INTEGER PRIMARY KEY,  -- unix time of the minute's start
+                    vibe    TEXT    NOT NULL,
+                    active  INTEGER NOT NULL      -- seconds with input; -1 = unknown
+                );
                 CREATE INDEX IF NOT EXISTS idx_sessions_started ON vibe_sessions(started);
                 CREATE INDEX IF NOT EXISTS idx_intercepts_ts ON intercepts(ts);
                 """
@@ -93,6 +98,49 @@ class AnalyticsDB:
                 (cutoff,),
             ).fetchall()
         return [{"vibe": r[0], "minutes": round(r[1], 1)} for r in rows]
+
+    # ── activity + history for the dashboard ────────────────────────────────
+
+    def record_activity(self, minute: int, vibe: str, active_s: int) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO activity(minute, vibe, active) VALUES(?, ?, ?)",
+                (int(minute), vibe, int(active_s)),
+            )
+            self._conn.commit()
+
+    def activity_since(self, ts: float) -> list[tuple[int, str, int]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT minute, vibe, active FROM activity WHERE minute >= ? ORDER BY minute",
+                (int(ts),),
+            ).fetchall()
+        return [(int(m), str(v), int(a)) for m, v, a in rows]
+
+    def intercepts_since(self, ts: float) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT process, action, ts, vibe FROM intercepts WHERE ts >= ? ORDER BY ts",
+                (ts,),
+            ).fetchall()
+        return [{"process": p, "action": a, "ts": t, "vibe": v} for p, a, t, v in rows]
+
+    def daily_minutes(self, since: float) -> list[dict[str, Any]]:
+        """Minutes per local day and mood, for sessions started after `since`."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT date(started, 'unixepoch', 'localtime') AS d, vibe, SUM(minutes) "
+                "FROM vibe_sessions WHERE started >= ? GROUP BY d, vibe ORDER BY d",
+                (since,),
+            ).fetchall()
+        return [{"date": d, "vibe": v, "minutes": round(m or 0, 1)} for d, v, m in rows]
+
+    def action_counts(self, since: float) -> dict[str, int]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT action, COUNT(*) FROM intercepts WHERE ts >= ? GROUP BY action", (since,)
+            ).fetchall()
+        return {a: int(n) for a, n in rows}
 
     def close(self) -> None:
         try:

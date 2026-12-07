@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+import time
 from typing import Any, Optional
 
 log = logging.getLogger("vibe.spotify.mpris")
@@ -56,6 +57,10 @@ def now_playing(player: str = DEFAULT_PLAYER) -> Optional[dict[str, Any]]:
         props = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
         meta = props.Get(PLAYER, "Metadata")
         status = str(props.Get(PLAYER, "PlaybackStatus"))
+        try:
+            position = int(props.Get(PLAYER, "Position")) / 1e6
+        except Exception:
+            position = None
     except Exception as e:
         log.debug("MPRIS read failed: %s", e)
         return None
@@ -70,6 +75,9 @@ def now_playing(player: str = DEFAULT_PLAYER) -> Optional[dict[str, Any]]:
         "art": str(meta.get("mpris:artUrl", "") or "") or None,
         "playing": status == "Playing",
         "source": "spotify",
+        "length": (int(meta.get("mpris:length", 0) or 0) / 1e6) or None,
+        "position": position,
+        "at": time.time(),
     }
 
 

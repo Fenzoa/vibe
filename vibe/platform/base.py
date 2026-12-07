@@ -21,6 +21,10 @@ class Desktop(ABC):
     def snapshot(self) -> dict[str, Any]:
         """Return the user's current settings for everything this backend changes."""
 
+    def read_current(self) -> dict[str, Any]:
+        """Read the same settings as snapshot() without remembering them."""
+        return self.snapshot()
+
     @abstractmethod
     def restore(self, snap: dict[str, Any]) -> None:
         """Put back settings captured by snapshot()."""

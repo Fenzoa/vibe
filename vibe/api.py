@@ -19,9 +19,12 @@ PUSH_INTERVAL_S = 0.8
 
 
 class VibeAPI:
-    def __init__(self, state: Any, spotify: Any = None) -> None:
+    def __init__(self, state: Any, spotify: Any = None, desktop: Any = None,
+                 original: Optional[dict[str, Any]] = None) -> None:
         self._state = state
         self._spotify = spotify
+        self._desktop = desktop
+        self._original = dict(original or {})
         # Leading underscore: pywebview does not expose these to JS.
         self._window: Optional["webview.Window"] = None
         self._push_thread: Optional[threading.Thread] = None
@@ -96,6 +99,10 @@ class VibeAPI:
             "unlockCount": s.unlock_count,
             "unlockMinutes": s.unlock_minutes,
             "sessionElapsed": f"{h:02d}:{m:02d}:{sec:02d}",
+            "sessionStart": s.session_start,
+            "elapsedS": elapsed,
+            "unlockedUntil": {k: v for k, v in dict(s.unlocked_until).items() if v > time.time()},
+            "lastIntercepted": s.last_intercepted,
             "spotify": {
                 "setUp": bool(s.spotify_client_id),
                 "status": s.spotify_status,
@@ -387,6 +394,78 @@ class VibeAPI:
             return {"ok": True, "weekly": data}
         except Exception as e:
             return {"ok": False, "error": str(e), "weekly": []}
+
+    def _db(self) -> Any:
+        from .services.analytics import AnalyticsDB
+
+        return AnalyticsDB()
+
+    def get_timeline(self) -> dict[str, Any]:
+        """This session minute by minute, plus Guardian events since it began."""
+        start = float(self._state.session_start)
+        try:
+            db = self._db()
+            try:
+                minutes = db.activity_since(start - 60)
+                events = db.intercepts_since(start)
+            finally:
+                db.close()
+        except Exception as e:
+            return {"ok": False, "error": str(e), "minutes": [], "events": []}
+        return {"ok": True, "start": start, "now": time.time(),
+                "minutes": [{"t": t, "vibe": v, "active": a} for t, v, a in minutes],
+                "events": events}
+
+    def get_history(self, days: int = 7) -> dict[str, Any]:
+        """Minutes per day and mood, mood ranking, and Guardian counts."""
+        lt = time.localtime()
+        midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        since = midnight - (int(days) - 1) * 86_400
+        try:
+            db = self._db()
+            try:
+                daily = db.daily_minutes(since)
+                counts = db.action_counts(since)
+                today = db.intercepts_since(midnight)
+            finally:
+                db.close()
+        except Exception as e:
+            return {"ok": False, "error": str(e), "days": [], "ranking": [], "counts": {}, "today": []}
+        by_day: dict[str, dict[str, float]] = {}
+        totals: dict[str, float] = {v.value: 0.0 for v in Vibe}
+        for r in daily:
+            by_day.setdefault(r["date"], {})[r["vibe"]] = r["minutes"]
+            totals[r["vibe"]] = totals.get(r["vibe"], 0.0) + r["minutes"]
+        out_days = []
+        for i in range(int(days)):
+            t = time.localtime(since + i * 86_400 + 3600)
+            key = time.strftime("%Y-%m-%d", t)
+            out_days.append({"date": key, "label": time.strftime("%a", t).upper(),
+                             "moods": by_day.get(key, {})})
+        ranking = sorted(({"vibe": k, "minutes": round(v)} for k, v in totals.items()),
+                         key=lambda r: -r["minutes"])
+        return {"ok": True, "days": out_days, "ranking": ranking, "counts": counts, "today": today}
+
+    def get_bookshelf(self) -> dict[str, Any]:
+        """Verified books with author and passage count."""
+        from .services.guardian import load_passages
+
+        books: dict[str, dict[str, Any]] = {}
+        for p in load_passages():
+            b = books.setdefault(p["book"], {"title": p["book"], "author": p.get("author", ""), "passages": 0})
+            b["passages"] += 1
+        return {"ok": True, "books": sorted(books.values(), key=lambda b: b["title"])}
+
+    def get_desktop_changes(self) -> dict[str, Any]:
+        """What Vibe changed on the desktop: the saved original next to now."""
+        if self._desktop is None:
+            return {"ok": True, "backend": "none", "rows": []}
+        try:
+            now = self._desktop.read_current() if self._original else {}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "rows": []}
+        rows = [{"key": k, "before": v, "now": now.get(k, v)} for k, v in self._original.items()]
+        return {"ok": True, "backend": getattr(self._desktop, "name", "?"), "rows": rows}
 
     def get_log_tail(self, n: int = 100) -> dict[str, Any]:
         try:

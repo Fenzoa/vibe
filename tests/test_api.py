@@ -29,7 +29,8 @@ def test_no_exe_suffix_added():
 
 def test_push_calls_the_function_the_dashboard_defines():
     html = (config.UI_DIR / "index.html").read_text()
-    assert "window.vibeStateUpdate = function" in html
+    assert '<script src="vibe.js"></script>' in html
+    assert "window.vibeStateUpdate = " in (config.UI_DIR / "vibe.js").read_text()
 
     state = AppState()
     state.current_track = "a `${alert(1)}` \\ track"
@@ -68,3 +69,13 @@ def test_spotify_client_id_validation_and_playlist_mapping():
     assert config.load()["mood_playlists"] == {}
     snap = api.get_state()["spotify"]
     assert snap["setUp"] and snap["moodPlaylists"] == {}
+
+
+def test_every_call_the_dashboard_makes_exists():
+    import re
+
+    js = (config.UI_DIR / "vibe.js").read_text()
+    called = set(re.findall(r'api\("([a-z_]+)"', js))
+    assert called, "no API calls found"
+    missing = sorted(n for n in called if not callable(getattr(VibeAPI, n, None)) or n.startswith("_"))
+    assert missing == []

@@ -81,13 +81,17 @@ class CinnamonDesktop(Desktop):
 
     # ── save / restore ───────────────────────────────────────────────────────
 
-    def snapshot(self) -> dict[str, Any]:
+    def read_current(self) -> dict[str, Any]:
         snap: dict[str, Any] = {}
         for schema, key in KEYS:
             try:
                 snap[f"{schema} {key}"] = self._get(schema, key)
             except Exception as e:
                 log.warning("Cannot read %s %s: %s", schema, key, e)
+        return snap
+
+    def snapshot(self) -> dict[str, Any]:
+        snap = self.read_current()
         theme = snap.get(f"{INTERFACE} gtk-theme", "").strip("'")
         m = MINT_Y.match(theme)
         if m:
