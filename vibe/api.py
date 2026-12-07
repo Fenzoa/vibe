@@ -56,9 +56,15 @@ def mood_js(m: Mood) -> dict[str, Any]:
 
 class VibeAPI:
     def __init__(self, state: Any, spotify: Any = None, desktop: Any = None,
-                 original: Optional[dict[str, Any]] = None, hooks: Any = None) -> None:
+                 original: Optional[dict[str, Any]] = None, hooks: Any = None,
+                 shortcuts: Any = None) -> None:
         self._state = state
         self._hooks = hooks
+        self._shortcuts = shortcuts
+        self._shortcut_moods: Optional[list[str]] = None
+        self._notifier: Any = None
+        self._tray: Any = None
+        self._hidden = False
         self._spotify = spotify
         self._desktop = desktop
         self._original = dict(original or {})
@@ -99,13 +105,25 @@ class VibeAPI:
 
     def _changed(self) -> dict[str, Any]:
         self._state.save()
+        self._resync_shortcuts()
         return {"ok": True}
+
+    def _resync_shortcuts(self) -> None:
+        """A mood added, renamed or removed changes the shortcut list."""
+        names = self._state.moods.names()
+        if self._shortcuts is None or not self._state.shortcuts_enabled or names == self._shortcut_moods:
+            return
+        self._shortcut_moods = names
+        from .services import shortcuts
+
+        threading.Thread(target=shortcuts.sync, args=(self._state, self._shortcuts),
+                         name="Shortcuts", daemon=True).start()
 
     # ── serialisation ────────────────────────────────────────────────────────
 
     def _serialise_state(self) -> dict[str, Any]:
         s = self._state
-        elapsed = int(time.time() - s.session_start)
+        elapsed = s.elapsed_s()
         h, rem = divmod(elapsed, 3600)
         m, sec = divmod(rem, 60)
         return {
@@ -114,6 +132,9 @@ class VibeAPI:
             "currentTrack": s.current_track,
             "running": s.running,
             "muted": s.muted,
+            "paused": s.paused,
+            "trayEnabled": s.tray_enabled,
+            "notifyKinds": list(s.notify_kinds),
             "darkMode": s.dark_mode,
             "screenTempK": s.screen_temp_k,
             "accentSync": s.accent_sync,
@@ -161,12 +182,18 @@ class VibeAPI:
 
     # ── mood + mute ──────────────────────────────────────────────────────────
 
-    def set_vibe(self, vibe: str) -> dict[str, Any]:
+    def set_vibe(self, vibe: str, source: str = "window") -> dict[str, Any]:
+        if isinstance(vibe, str) and not self._state.moods.has(vibe):
+            # from a shortcut or the command line: match without case
+            vibe = next((n for n in self._state.moods.names() if n.lower() == vibe.strip().lower()), vibe)
         if not isinstance(vibe, str) or not self._state.moods.has(vibe):
             return {"ok": False, "error": f"Unknown mood '{vibe}'"}
         with self._state.lock:
             self._state.current_vibe = vibe
-        log.info("API vibe -> %s", vibe)
+            self._state.mood_source = str(source)
+        log.info("API vibe -> %s (%s)", vibe, source)
+        if source == "outside":
+            self._notice("mood", vibe, self._state.moods.get(vibe).note or "Mood changed")
         return {**self._changed(), "vibe": vibe}
 
     # ── mood editor ──────────────────────────────────────────────────────────
@@ -299,6 +326,93 @@ class VibeAPI:
         with self._state.lock:
             self._state.muted = not self._state.muted
         return {**self._changed(), "muted": self._state.muted}
+
+    def set_paused(self, paused: bool, source: str = "window") -> dict[str, Any]:
+        """Pause: sound off, timer and mood minutes stop, the Guardian rests."""
+        if self._state.set_paused(bool(paused)):
+            log.info("Session %s (%s).", "paused" if paused else "resumed", source)
+            if source == "outside":
+                self._notice("pause", "Vibe paused" if paused else "Vibe resumed",
+                             "Sound off, timer stopped, the Guardian rests." if paused else self._state.current_vibe)
+        return {"ok": True, "paused": self._state.paused}
+
+    def status(self) -> dict[str, Any]:
+        """A short summary for D-Bus and the panel icon."""
+        s = self._state
+        return {"mood": s.current_vibe, "paused": s.paused, "muted": s.muted,
+                "elapsedS": s.elapsed_s(), "moods": s.moods.names()}
+
+    def _start_tray(self) -> None:
+        if self._tray is None:
+            return
+        from gi.repository import GLib
+
+        GLib.idle_add(self._tray.start)
+
+    def set_tray(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.tray_enabled = bool(enabled)
+        self._state.save()
+        if self._tray is not None:
+            if enabled and self._tray.icon is None:
+                self._start_tray()
+            elif not enabled:
+                from gi.repository import GLib
+
+                GLib.idle_add(lambda: (self._tray.stop(), False)[1])
+        return {"ok": True, "tray": self._state.tray_enabled}
+
+    def set_notify(self, kind: str, enabled: bool) -> dict[str, Any]:
+        from .services.notify import KINDS
+
+        if kind not in KINDS:
+            return {"ok": False, "error": f"Unknown kind {kind}"}
+        with self._state.lock:
+            kinds = [k for k in self._state.notify_kinds if k != kind]
+            if enabled:
+                kinds.append(kind)
+            self._state.notify_kinds = [k for k in KINDS if k in kinds]
+        return {**self._changed(), "kinds": self._state.notify_kinds}
+
+    def try_notification(self) -> dict[str, Any]:
+        """Setup's "Try" button."""
+        if self._notifier is None:
+            return {"ok": False, "error": "not available"}
+        how = self._notifier.send("mood", "Vibe", f"Notifications work. Mood: {self._state.current_vibe}",
+                                  force=True)
+        return {"ok": how in ("sent", "panel", "dry-run"), "how": how}
+
+    def _notice(self, kind: str, title: str, body: str = "") -> None:
+        if self._notifier is not None:
+            try:
+                self._notifier.send(kind, title, body)
+            except Exception:
+                log.exception("Notification failed.")
+
+    def _show_window(self) -> None:
+        w = self._window
+        if w is None:
+            return
+        try:
+            w.show()
+            w.restore()
+            self._hidden = False
+        except Exception:
+            log.exception("Showing the window failed.")
+
+    def _hide_window(self) -> None:
+        if self._window is not None:
+            try:
+                self._window.hide()
+                self._hidden = True
+            except Exception:
+                log.exception("Hiding the window failed.")
+
+    def _toggle_window(self) -> None:
+        self._show_window() if self._hidden else self._hide_window()
+
+    def toggle_pause(self, source: str = "window") -> dict[str, Any]:
+        return self.set_paused(not self._state.paused, source)
 
     def set_mute(self, muted: bool) -> dict[str, Any]:
         with self._state.lock:
@@ -654,6 +768,28 @@ class VibeAPI:
             log.warning("Could not open the hooks folder: %s", e)
             return {"ok": False, "error": str(e)}
         return {"ok": True}
+
+    # ── shortcuts ────────────────────────────────────────────────────────────
+
+    def get_shortcuts(self) -> dict[str, Any]:
+        from .services import shortcuts
+
+        if self._shortcuts is None:
+            return {"ok": False, "error": "not available"}
+        return shortcuts.describe(self._state, self._shortcuts)
+
+    def set_shortcuts(self, enabled: bool, prefix: str = "") -> dict[str, Any]:
+        from .services import shortcuts
+
+        if self._shortcuts is None:
+            return {"ok": False, "error": "not available"}
+        with self._state.lock:
+            self._state.shortcuts_enabled = bool(enabled)
+            if prefix in shortcuts.PREFIXES:
+                self._state.shortcuts_prefix = prefix
+        self._state.save()
+        self._shortcut_moods = self._state.moods.names()
+        return shortcuts.sync(self._state, self._shortcuts)
 
     def get_log_tail(self, n: int = 100) -> dict[str, Any]:
         try:

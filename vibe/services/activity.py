@@ -74,6 +74,8 @@ class ActivityModule:
         return v.value if hasattr(v, "value") else str(v)
 
     def sample(self) -> None:
+        if getattr(self.state, "paused", False):
+            return  # paused minutes leave a gap in the timeline
         now = self.clock()
         minute = int(now // 60 * 60)
         if self.minute is not None and minute != self.minute:

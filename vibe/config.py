@@ -30,7 +30,7 @@ def _xdg(var: str, default: str) -> Path:
     # and write them to the real desktop.
     home = os.environ.get("VIBE_HOME")
     if home:
-        return Path(home) / {".config": "config", ".local/share": "data"}.get(default, "state")
+        return Path(home) / {".config": "config", ".local/share": "data", ".cache": "cache"}.get(default, "state")
     value = os.environ.get(var)
     base = Path(value) if value else Path.home() / default
     return base / "vibe"
@@ -39,6 +39,7 @@ def _xdg(var: str, default: str) -> Path:
 CONFIG_DIR = _xdg("XDG_CONFIG_HOME", ".config")
 DATA_DIR = _xdg("XDG_DATA_HOME", ".local/share")
 STATE_DIR = _xdg("XDG_STATE_HOME", ".local/state")
+CACHE_DIR = _xdg("XDG_CACHE_HOME", ".cache")   # panel icons; safe to delete
 
 CONFIG_FILE = CONFIG_DIR / "config.json"
 DB_FILE = DATA_DIR / "analytics.db"
@@ -82,6 +83,10 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "spotify_device",
     "local_music",
     "ambient_enabled",
+    "shortcuts_enabled",
+    "shortcuts_prefix",
+    "tray_enabled",
+    "notify_kinds",
 )
 
 

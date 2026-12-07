@@ -280,7 +280,7 @@ class SonicModule:
     def _tick(self) -> None:
         mood   = self.state.current_mood()
         vibe   = mood.name
-        muted  = self.state.muted
+        muted  = self.state.silent
         mv     = 0.0 if muted else float(self.state.music_volume)
         ambient_on = bool(getattr(self.state, "ambient_enabled", True))
         av     = 0.0 if muted or not ambient_on else float(self.state.ambient_volume)
@@ -355,8 +355,8 @@ class SonicModule:
 
     def _apply_vibe(self, mood) -> None:
         vibe = mood.name
-        mv = 0.0 if self.state.muted else float(self.state.music_volume)
-        av = 0.0 if self.state.muted else float(self.state.ambient_volume)
+        mv = 0.0 if self.state.silent else float(self.state.music_volume)
+        av = 0.0 if self.state.silent else float(self.state.ambient_volume)
 
         self.playlist = Playlist(vibe, mood.slug)
         if (self.playlist.has_tracks and self.music_ch is not None
@@ -464,7 +464,7 @@ class SonicModule:
 
         while not self.binaural_stop.is_set() and self.state.running:
             wave = self.state.binaural_wave
-            vol  = 0.0 if self.state.muted else float(self.state.binaural_volume)
+            vol  = 0.0 if self.state.silent else float(self.state.binaural_volume)
 
             if vol < 0.001:
                 # Muted — silence the channel but stay in the loop

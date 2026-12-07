@@ -160,7 +160,7 @@ class GuardianModule:
             log.info("Guardian stopped.")
 
     def on_intercept(self, app: str) -> Optional[Session]:
-        if not self.state.guardian_enabled or self.state.is_unlocked(app):
+        if not self.state.guardian_enabled or self.state.paused or self.state.is_unlocked(app):
             return None
         return self._open("intercept", app, self.state.guardian_mode)
 
@@ -168,7 +168,7 @@ class GuardianModule:
         now = now or time.time()
         interval = max(5, int(self.state.ambient_reminder_min)) * 60
         if (now - self.last_ambient < interval or not self.state.guardian_enabled
-                or not self.state.ambient_reminders or self.active is not None):
+                or not self.state.ambient_reminders or self.state.paused or self.active is not None):
             return None
         self.last_ambient = now
         return self._open("ambient", None, "gentle")

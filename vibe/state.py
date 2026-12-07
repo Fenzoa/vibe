@@ -35,6 +35,12 @@ class AppState:
     current_vibe: str = "Focus"       # always a name in `moods`
     running: bool = True
     muted: bool = False
+    # Pause (runtime only): sound off, timer and mood minutes stop, Guardian rests.
+    paused: bool = False
+    paused_since: Optional[float] = None
+    paused_total_s: float = 0.0
+    # who made the last mood change: window | outside (shortcut, D-Bus, panel) | rule | pomodoro
+    mood_source: str = "window"
 
     # Desktop (theme service)
     dark_mode: bool = True
@@ -65,6 +71,12 @@ class AppState:
     spotify_user: Optional[str] = None
     spotify_active: bool = False      # Vibe is playing a Spotify playlist (local music stays off)
     now_playing: Optional[dict[str, Any]] = None
+
+    # Global shortcuts (Cinnamon custom keybindings)
+    shortcuts_enabled: bool = False
+    shortcuts_prefix: str = "ctrl-alt"
+    tray_enabled: bool = True
+    notify_kinds: list[str] = field(default_factory=lambda: ["mood", "pause", "summary"])
 
     # Blocker
     dnd_enabled: bool = True
@@ -104,6 +116,34 @@ class AppState:
             m = self.moods.get(self.moods.first())
         assert m is not None
         return m
+
+    # ── pause ────────────────────────────────────────────────────────────────
+
+    @property
+    def silent(self) -> bool:
+        """Muted or paused: no music, tone or ambient."""
+        return self.muted or self.paused
+
+    def set_paused(self, on: bool, now: Optional[float] = None) -> bool:
+        """Pause or resume; returns True if that changed anything."""
+        now = now or time.time()
+        with self.lock:
+            if on and not self.paused:
+                self.paused, self.paused_since = True, now
+            elif not on and self.paused:
+                self.paused_total_s += now - (self.paused_since or now)
+                self.paused, self.paused_since = False, None
+            else:
+                return False
+        return True
+
+    def elapsed_s(self, now: Optional[float] = None) -> int:
+        """Session time, not counting pauses."""
+        now = now or time.time()
+        paused = self.paused_total_s
+        if self.paused and self.paused_since is not None:
+            paused += now - self.paused_since
+        return max(0, int(now - self.session_start - paused))
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 

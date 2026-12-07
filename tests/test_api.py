@@ -130,3 +130,21 @@ def test_ui_calls_never_destroy_a_window_directly():
     for mod in (api, overlay):
         src = inspect.getsource(mod).replace("            window.destroy()", "")  # destroy_soon's own body
         assert ".destroy()" not in src, f"{mod.__name__} destroys a window inside a JS call"
+
+
+def test_dashboard_globals_dont_clash_with_pywebview():
+    """pywebview wraps every evaluate_js in a script that declares `var value`
+    and `var keys` globally; a top-level let/const of the same name in vibe.js
+    makes every state push fail with "duplicate variable"."""
+    import inspect
+    import re
+
+    import webview.window
+
+    wrapper = inspect.getsource(webview.window.Window.evaluate_js)
+    theirs = set(re.findall(r"\bvar (\w+)", wrapper))
+    assert {"value", "keys"} <= theirs
+    js = (config.UI_DIR / "vibe.js").read_text()
+    ours = set(re.findall(r"^(?:let|const|class) (\w+)", js, re.M))
+    ours |= {n for decl in re.findall(r"^(?:let|const) ([\w ,=]+?);", js, re.M) for n in re.findall(r"(\w+)\s*(?:=|,|$)", decl)}
+    assert not ours & theirs, ours & theirs

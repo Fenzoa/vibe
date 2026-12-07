@@ -56,6 +56,22 @@ Other options:
 | `--debug` | verbose log and the web inspector |
 | `--test-guardian [APP]` | show the Guardian a few seconds after start, for a pretend app |
 | `--restore` | put back desktop settings left behind by a crash, then exit |
+| `--mood NAME` | switch to that mood (starts Vibe if it isn't running) |
+| `--pause` | pause or resume (sound off, timer stopped, the Guardian rests) |
+| `--show` | bring the window to the front |
+| `--remove-shortcuts` | remove Vibe's global shortcuts from Cinnamon |
+
+When Vibe is already running, starting it again hands these to the running one and exits.
+
+### Control from anywhere
+
+Under **Setup → Control**:
+
+- **Panel icon:** the current mascot and `Focus 01:23` in the panel (needs Cinnamon's XApp status applet, which Mint has by default). Left click shows or hides the window; right click switches mood, pauses, mutes or quits. While it's on, closing the window only hides it.
+- **Shortcuts:** Ctrl+Alt+1…8 switch mood (in the order of the Moods tab), Ctrl+Alt+0 pauses, Ctrl+Alt+V shows Vibe. Super+Alt or Super+Shift are offered too; Setup lists any desktop shortcut they would also set off. They are Cinnamon custom shortcuts, so they work before Vibe starts; turning them off or `./install.sh --uninstall` removes them.
+- **Notifications:** for mood changes and pauses made from a shortcut or the command line, and a summary of the day when Vibe quits. While Vibe's Do Not Disturb is on, Cinnamon hides every notification, so these show for a few seconds as the panel icon's label instead.
+- **D-Bus:** the running Vibe answers on the session bus as `org.vibe.Vibe` (`SetMood`, `TogglePause`, `Status`, `Show`, `Quit`), e.g.
+  `gdbus call --session -d org.vibe.Vibe -o /org/vibe/Vibe -m org.vibe.Vibe.Status`
 
 ## Spotify (optional)
 

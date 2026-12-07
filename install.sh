@@ -2,7 +2,7 @@
 # Install Vibe for the current user: Python environment, menu entry, icon.
 #   ./install.sh              install (run again any time to update)
 #   ./install.sh --autostart  also start Vibe when you log in
-#   ./install.sh --uninstall  remove the menu entry, icon and autostart
+#   ./install.sh --uninstall  remove the menu entry, icon, autostart and Vibe's shortcuts
 # Vibe runs from this folder, so keep it where it is (or run this again after moving it).
 # Nothing here needs root. Settings and history in ~/.config/vibe and
 # ~/.local/share/vibe are left alone by --uninstall.
@@ -20,8 +20,9 @@ case "${1:-}" in
   --autostart) want_autostart=1 ;;
   --uninstall)
     rm -f "$apps/vibe.desktop" "$icon_dir/vibe.svg" "$autostart/vibe.desktop"
+    if [ -x "$here/.venv/bin/python" ]; then (cd "$here" && .venv/bin/python -m vibe --remove-shortcuts) || true; fi
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$apps" || true
-    echo "Removed the Vibe menu entry, icon and autostart."
+    echo "Removed the Vibe menu entry, icon, autostart and shortcuts."
     echo "Your settings and history are still in ~/.config/vibe and ~/.local/share/vibe."
     exit 0 ;;
   -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;

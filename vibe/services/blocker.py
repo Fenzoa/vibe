@@ -76,6 +76,7 @@ class BlockerModule:
         self.last_flush = time.time()
         self._cooldowns: dict[str, float] = {}
         self._applied: tuple[bool, bool] | None = None
+        self._was_paused = False
 
         # Guardian listens on this event.
         self.intercept_event = state.sentinel_intercept_event
@@ -115,11 +116,23 @@ class BlockerModule:
         # Picks up toggles from the dashboard as well as the first run.
         self._apply_focus_settings()
 
+        # Paused time isn't mood time, and the Guardian rests.
+        if self.state.paused:
+            if not self._was_paused:
+                self._flush_vibe_time()
+                self._was_paused = True
+                log.info("Blocker resting: paused.")
+            self.vibe_start = now
+        elif self._was_paused:
+            self._was_paused = False
+            self.vibe_start = now
+            log.info("Blocker watching again.")
+
         if now - self.last_flush >= ANALYTICS_FLUSH_S:
             self._flush_vibe_time()
             self.last_flush = now
 
-        if self.state.blocked_processes:
+        if self.state.blocked_processes and not self.state.paused:
             self._watchdog(vibe)
 
         for k in [k for k, ts in self._cooldowns.items() if now - ts > COOLDOWN_S]:

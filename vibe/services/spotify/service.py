@@ -292,7 +292,7 @@ class SpotifyService:
 
     def _sync_mute_and_volume(self) -> None:
         assert self.client is not None
-        if self.state.muted:
+        if self.state.silent:
             if not self.paused_by_mute:
                 self.client.pause(self.device_id)
                 self.paused_by_mute = True

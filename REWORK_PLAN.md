@@ -193,7 +193,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 1 | Moods as data: `vibe/moods.py` registry, custom moods (up to 8), Moods editor tab, user music and wallpaper folders | done |
 | 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
 | 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
-| 4 | D-Bus service, global shortcuts, panel icon, notifications | not started |
+| 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks pending |
 | 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
 | 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
 
@@ -211,6 +211,14 @@ Stage 3 notes:
 - Hooks run one after another, so a slow hook delays the ones after it. Moods passed through while a hook runs get no hooks, and once a mood has ended its remaining enter hooks are skipped. The live check on 2026-12-07 found Chill's `any-enter` running 30 s late, after the mood had moved on to Sleep; fixed.
 - Live check 2026-12-07: hook order, variables, the 30 s stop (with the hook's child process) and exit hooks at quit all as expected; all 16 desktop settings and the backlight back to the backup afterwards.
 - Vibe can't know what a hook changed, so it doesn't restore anything for hooks; the README asks for a matching exit hook.
+
+Stage 4 notes:
+- **Pause** (new; the plan named TogglePause without defining it). While paused: music, tone and ambient are silent and Spotify pauses (as with mute), the session timer and mood minutes stop, the activity timeline gets no samples, and the Guardian rests (no catches, no reminders), as chosen by the user on 2026-12-07. Runtime only, not saved.
+- **D-Bus:** `org.vibe.Vibe` on a private session-bus connection driven by the GTK main loop, so the blocking calls other services make on the shared bus never meet it. Single instance stays the lock file; a second start forwards `--mood`/`--pause`/`--show` (plain start = Show). With a second VIBE_HOME the name is taken and that instance runs without D-Bus.
+- **Shortcuts:** default prefix **Ctrl+Alt**, not the planned Super+Alt: on this machine the user's own "streamdeck stop" is bound to Super+Alt itself (`<Super>Alt_L` and `<Alt>Super_L`), which would fire on every Super+Alt key, and Super+Alt+0 is Cinnamon's magnifier zoom reset. The clash check reads every keybinding schema plus custom entries and also flags modifier-only bindings. Shortcuts follow the Moods tab order (not the catalogue ranking, which changes).
+- **Panel icon:** the mascot is cut from `index.html`'s `<symbol>` (animations and the web-font "z" removed) into `~/.cache/vibe/icons/`. Closing the window hides it while the icon is on; pywebview's `closing` handler returning False cancels the close, and a real quit is told apart because `state.running` is already False.
+- **Notifications under DND:** Cinnamon's message tray drops every notification, critical included, while `display-notifications` is false (`messageTray.js` `_updateState`). So the plan's fallback is used: notices flash as the panel label. The quit summary is sent after the desktop is restored.
+- Found in the dry-run: pywebview's `evaluate_js` wrapper declares `var value` and `var keys` globally, so a top-level `let keys` in `vibe.js` made every state push fail. A test now reads those names from pywebview and checks `vibe.js` against them.
 
 ## 8. Testing
 

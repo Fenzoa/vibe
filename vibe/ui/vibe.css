@@ -95,6 +95,8 @@ main { min-height: 0; position: relative; }
 .key { border: 1px solid #fff; padding: 4px 9px; letter-spacing: .04em; }
 .key:hover { background: #1a1a1a; }
 .key.on { background: #fff; color: #000; }
+/* paused: the clock holds and greys out */
+body.paused .timer, body.paused .mini-t { background: var(--k); color: var(--dim); box-shadow: inset 0 0 0 1px var(--dim); }
 .row { display: grid; grid-template-columns: 44px 1fr auto; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--hair); }
 .row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row.new { background: var(--guard); color: #000; padding: 3px 4px; margin: 0 -4px; animation: rowin .6s cubic-bezier(.16, 1, .3, 1) both; }
@@ -367,3 +369,10 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .scan { display: none; }
 }
+
+/* Setup: shortcut keys after the prefix chosen in the select: "1 Focus  2 Chill …" */
+.keylist { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 12px; padding: 6px 0 8px; border-bottom: 1px solid var(--hair); }
+.keylist .k { display: flex; gap: 8px; padding: 2px 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keylist .k b { color: #fff; font-weight: 400; min-width: 10px; }
+.keylist.off .k b { color: var(--dim); }
+.keylist .clash { grid-column: 1 / -1; color: #fff; padding-top: 4px; }

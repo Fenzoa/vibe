@@ -133,6 +133,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     p.add_argument("--debug", action="store_true", help="verbose log + web inspector")
     p.add_argument("--test-guardian", metavar="APP", nargs="?", const="TestApp",
                    help="open the Guardian overlay for a fake app a few seconds after start")
+    p.add_argument("--mood", metavar="NAME", help="switch to this mood (starts Vibe if needed)")
+    p.add_argument("--pause", action="store_true", help="pause or resume the running Vibe")
+    p.add_argument("--show", action="store_true", help="bring the Vibe window to the front")
+    p.add_argument("--remove-shortcuts", action="store_true",
+                   help="remove Vibe's global shortcuts from Cinnamon, then exit")
     p.add_argument("--restore", action="store_true",
                    help="put back desktop settings left behind by a crash, then exit")
     return p.parse_args(argv)
@@ -142,9 +147,25 @@ def main(argv: Optional[list[str]] = None) -> None:
     args = parse_args(argv)
     setup_logging(args.debug)
 
+    if args.remove_shortcuts:
+        from .services.shortcuts import Shortcuts
+
+        n = Shortcuts().remove()
+        print(f"Removed {n} Vibe shortcuts." if n else "No Vibe shortcuts to remove.")
+        return
+
     lock = acquire_single_instance_lock()
     if lock is None:
-        print("Vibe is already running.", file=sys.stderr)
+        if args.restore:
+            print("Vibe is running; quit it first.", file=sys.stderr)
+            sys.exit(1)
+        from .services.bus import BusError, forward
+
+        try:
+            print(f"Vibe is already running: {forward(args.mood, args.pause, args.show)}.")
+        except BusError as e:
+            print(f"Vibe is already running, but it didn't answer: {e}", file=sys.stderr)
+            sys.exit(1)
         sys.exit(0)
 
     if args.restore:
@@ -165,6 +186,14 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     state = AppState()
     state.apply_settings(config.load())
+    if args.mood:
+        name = next((n for n in state.moods.names() if n.lower() == args.mood.lower()), None)
+        if name:
+            state.current_vibe, state.mood_source = name, "outside"
+        else:
+            log.warning("No mood called %r; starting in %s.", args.mood, state.current_vibe)
+    if args.pause:
+        state.set_paused(True)
     spotify = SpotifyService(state)
     SERVICES["Spotify"] = lambda st, _desk: spotify.run()
     from .services.hooks import HooksModule
@@ -186,7 +215,13 @@ def main(argv: Optional[list[str]] = None) -> None:
                      name="HealthMonitor", daemon=True).start()
 
     index = config.UI_DIR / "index.html"
-    api = VibeAPI(state, spotify, desktop=desktop, original=original, hooks=hooks)
+    from .services import shortcuts
+
+    keys = shortcuts.Shortcuts(shortcuts.dry_runner if args.dry_run else shortcuts.run_gsettings)
+    if state.shortcuts_enabled:
+        # the moods or the folder may have changed since last time
+        threading.Thread(target=shortcuts.sync, args=(state, keys), name="Shortcuts", daemon=True).start()
+    api = VibeAPI(state, spotify, desktop=desktop, original=original, hooks=hooks, shortcuts=keys)
     window = webview.create_window(
         title="Vibe",
         url=index.as_uri(),
@@ -198,7 +233,31 @@ def main(argv: Optional[list[str]] = None) -> None:
     )
     assert window is not None
     api._attach(window)
-    window.events.closing += lambda: state.shutdown()
+    from .services import bus
+
+    bus_service = bus.serve(api, show=api._show_window)  # noqa: F841 (kept alive for the run)
+
+    from .services import notify, tray as tray_mod
+
+    tray = tray_mod.Tray(state, api)
+    api._tray = tray
+
+    def mascot_icon() -> str:
+        if not tray._symbols:
+            tray._symbols = tray_mod.mascot_symbols()
+        return str(tray_mod.icon_file(state.current_mood(), state.paused, tray._symbols))
+
+    api._notifier = notify.Notifier(state, flash=tray.flash, icon_for=mascot_icon, dry_run=args.dry_run)
+
+    def on_closing() -> Optional[bool]:
+        # With the panel icon on, closing the window hides it; Vibe keeps running.
+        if state.running and state.tray_enabled and tray.icon is not None:
+            api._hide_window()
+            return False
+        state.shutdown()
+        return None
+
+    window.events.closing += on_closing
 
     def handle_signal(sig: int, _frame: object) -> None:
         log.info("Signal %s received; exiting.", sig)
@@ -214,6 +273,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     def on_ui_ready() -> None:
         UI_READY.set()
         api._start_push_loop()
+        if state.tray_enabled:
+            api._start_tray()
         if args.test_guardian:
             def fire() -> None:
                 if not state.wait(3):
@@ -227,7 +288,23 @@ def main(argv: Optional[list[str]] = None) -> None:
         webview.start(on_ui_ready, gui="gtk", debug=args.debug)
     finally:
         shutdown(state, desktop, original, threads)
+        quit_summary(api)
     exit_now()
+
+
+def quit_summary(api: Any) -> None:
+    """Today's minutes per mood, after the desktop (and the user's DND) is back."""
+    from .services.notify import summary_text
+
+    n = getattr(api, "_notifier", None)
+    if n is None or not n.enabled("summary"):
+        return
+    try:
+        text = summary_text(api.get_history(1))
+        if text:
+            n.send("summary", "Vibe: today", text, dnd=False)
+    except Exception:
+        log.exception("Quit summary failed.")
 
 
 def exit_now() -> None:

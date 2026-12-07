@@ -115,7 +115,7 @@ function applyState(s) {
   if (!firstRun && (prevMood !== s.currentVibe || prevCount !== s.interceptCount)) setTimeout(refreshData, 400);
 
   renderTop(); renderMinis(); renderNowPlaying(); renderMixer(); renderSoundTab();
-  renderGuardSettings(); renderDesk(); renderSetup(); renderMoodList();
+  renderGuardSettings(); renderDesk(); renderSetup(); renderControl(); renderMoodList();
   if (changed("cat", [mood, s.moods])) renderCatalogue();
   if (changed("watch", [s.blockedProcesses, s.unlockedUntil])) renderWatch();
   if (changed("books", [s.selectedBooks])) renderShelf();
@@ -133,10 +133,10 @@ function setMoodColours() {
 // live clock between pushes; a short flash at each new minute
 setInterval(() => {
   if (!S) return;
-  elapsed += 1;
+  if (!S.paused) elapsed += 1;
   const t = clock(elapsed);
   document.querySelectorAll(".timer, .mini-t").forEach((e) => { e.textContent = t; });
-  if (elapsed % 60 === 0) { document.body.classList.add("tick"); setTimeout(() => document.body.classList.remove("tick"), 300); }
+  if (!S.paused && elapsed % 60 === 0) { document.body.classList.add("tick"); setTimeout(() => document.body.classList.remove("tick"), 300); }
   tickProgress();
 }, 1000);
 
@@ -158,7 +158,7 @@ function showTab(name) {
   if (name === "sound" || name === "setup") loadSpotifyLists();
   if (name === "guard" && !shelf) loadShelf();
   if (name === "desk" || name === "setup") loadChanges();
-  if (name === "setup") loadHooks();
+  if (name === "setup") { loadHooks(); loadKeys(); }
   if (name === "log") refreshLog();
   if (name === "moods") { if (!meta) loadMeta(); if (!deskOpts) loadDeskOpts(); renderMoodList(true); renderEditor(); }
   requestAnimationFrame(() => { drawAllTimelines(); renderWeek(); renderLogDays(); });
@@ -392,6 +392,9 @@ function renderMixer() {
   $("v-tone-l").textContent = `TONE ${GREEK[S.binauralWave] || ""}`;
   for (const id of ["v-amb-o", "s-amb-o"]) if (!S.ambientEnabled) $(id).textContent = "OFF";
   setToggle($("k-mute"), S.muted); $("k-mute").classList.toggle("on", S.muted);
+  setToggle($("k-pause"), S.paused); $("k-pause").classList.toggle("on", S.paused);
+  $("k-pause").textContent = S.paused ? "RESUME" : "PAUSE";
+  document.body.classList.toggle("paused", !!S.paused);
   $("k-local").textContent = `LOCAL: ${S.localMusic ? "ON" : "OFF"}`; $("k-local").classList.toggle("on", S.localMusic);
   setToggle($("k-local"), S.localMusic);
 }
@@ -410,6 +413,7 @@ document.querySelectorAll("input[data-vol]").forEach((i) => i.addEventListener("
   }, 120);
 }));
 $("k-mute").addEventListener("click", () => api("set_mute", !S.muted));
+$("k-pause").addEventListener("click", () => api("set_paused", !S.paused));
 $("k-skip").addEventListener("click", () => { api("skip_track"); toast("Skipping"); });
 $("k-local").addEventListener("click", () => api("set_local_music", !S.localMusic));
 
@@ -984,6 +988,7 @@ function renderSetup() {
   $("u-connect").disabled = !sp.setUp;
   $("u-reload").disabled = !connected;
   setToggle($("u-enabled"), sp.enabled); setToggle($("u-shuffle"), sp.shuffle);
+  $("u-first").hidden = connected;  // the steps are only needed until Spotify is connected
   const steps = $("u-steps").children, done = [sp.setUp, sp.setUp, sp.setUp, connected];
   [...steps].forEach((li, i) => li.classList.toggle("done", !!done[i]));
   if (connected && !playlists) loadSpotifyLists();
@@ -1000,6 +1005,44 @@ $("u-connect").addEventListener("click", () => {
 $("u-reload").addEventListener("click", () => { loadSpotifyLists(true); toast("Reloading playlists"); });
 $("u-enabled").addEventListener("click", () => api("set_spotify_enabled", !S.spotify.enabled));
 $("u-quit").addEventListener("click", () => api("quit_app"));
+
+// control from anywhere: panel icon, shortcuts, notifications
+function renderControl() {
+  if (!changed("control", [S.trayEnabled, S.notifyKinds])) return;
+  setToggle($("u-tray"), S.trayEnabled);
+  document.querySelectorAll("#u-notify .chip").forEach((c) => setToggle(c, (S.notifyKinds || []).includes(c.dataset.n)));
+}
+let shortcutInfo = null;
+function renderKeys() {
+  if (!shortcutInfo?.ok) { $("u-keylist").innerHTML = `<div class="sub">${esc(shortcutInfo?.error || "")}</div>`; return; }
+  setToggle($("u-keys"), shortcutInfo.enabled);
+  $("u-prefix").innerHTML = shortcutInfo.prefixes.map((p) => `<option value="${p.id}"${p.id === shortcutInfo.prefix ? " selected" : ""}>${esc(p.label)}</option>`).join("");
+  $("u-keylist").classList.toggle("off", !shortcutInfo.enabled);
+  // one line per shortcut of theirs: "Also runs streamdeck stop: 1 2 3 4 5 0 V"
+  const key = (label) => label.split("+").pop();
+  const clash = {};
+  for (const c of shortcutInfo.conflicts) (clash[c.theirs] ||= new Set()).add(key(c.label));
+  const lines = Object.entries(clash).map(([t, ks]) => `<div class="clash">Also runs ${esc(t)}: ${esc([...ks].join(" "))}</div>`).join("");
+  $("u-keylist").innerHTML = shortcutInfo.keys.map((k) => `<div class="k"><b>${esc(key(k.label))}</b><span>${esc(k.what === "Pause / resume" ? "Pause" : k.what === "Show Vibe" ? "Show" : k.what)}</span></div>`).join("") + lines;
+  $("u-keylist").setAttribute("aria-label", shortcutInfo.keys.map((k) => `${k.label}: ${k.what}`).join(", "));
+}
+async function loadKeys() { shortcutInfo = await api("get_shortcuts"); renderKeys(); }
+async function saveKeys(enabled, prefix) {
+  const r = await api("set_shortcuts", enabled, prefix);
+  if (r) { shortcutInfo = r; renderKeys(); if (!r.ok) toast(r.error || "Could not change the shortcuts", true); }
+}
+$("u-keys").addEventListener("click", () => saveKeys(!(shortcutInfo?.enabled), $("u-prefix").value));
+$("u-prefix").addEventListener("change", () => saveKeys(!!shortcutInfo?.enabled, $("u-prefix").value));
+$("u-tray").addEventListener("click", () => api("set_tray", !S.trayEnabled));
+$("u-notify").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-n]"); if (!c) return;
+  api("set_notify", c.dataset.n, !pressed(c));
+});
+$("u-notify-try").addEventListener("click", async () => {
+  const r = await api("try_notification");
+  const how = { sent: "Sent", panel: "Do Not Disturb is on: shown in the panel label", "dry-run": "Test mode: logged only", off: "Do Not Disturb is on and the panel icon is off", failed: "No notification service" };
+  toast(how[r?.how] || "Could not send", !r?.ok);
+});
 
 // hooks: the user's scripts in ~/.config/vibe/hooks, run on mood start/end
 function hookWhen(h) {

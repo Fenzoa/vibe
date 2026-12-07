@@ -13,7 +13,7 @@ def isolated_dirs(tmp_path, monkeypatch):
     """Point every config/data/state path at a temp dir."""
     from vibe import config
 
-    for name, sub in [("CONFIG_DIR", "config"), ("DATA_DIR", "data"), ("STATE_DIR", "state")]:
+    for name, sub in [("CONFIG_DIR", "config"), ("DATA_DIR", "data"), ("STATE_DIR", "state"), ("CACHE_DIR", "cache")]:
         monkeypatch.setattr(config, name, tmp_path / sub)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config" / "config.json")
     monkeypatch.setattr(config, "DB_FILE", tmp_path / "data" / "analytics.db")

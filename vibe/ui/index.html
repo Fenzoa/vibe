@@ -60,6 +60,7 @@
         <div class="meter"><label for="v-tone" id="v-tone-l">TONE</label><input class="bc" type="range" id="v-tone" min="0" max="100" data-vol="binaural"><span id="v-tone-o">000</span></div>
         <div class="meter"><label for="v-amb">AMBIENT</label><input class="bc" type="range" id="v-amb" min="0" max="100" data-vol="ambient"><span id="v-amb-o">000</span></div>
         <div class="keys">
+          <button class="key" id="k-pause" aria-pressed="false" title="Sound off, timer stops, the Guardian rests">PAUSE</button>
           <button class="key" id="k-mute" aria-pressed="false">MUTE</button>
           <button class="key" id="k-skip">SKIP</button>
           <button class="key" id="k-local" aria-pressed="false">LOCAL: OFF</button>
@@ -235,6 +236,7 @@
         <div class="set"><div><div class="lbl-l">Use Spotify</div><div class="sub">Off: only the tone and local music play</div></div><button class="tg" id="u-enabled" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Shuffle</div><div class="sub">Start mood playlists in shuffle</div></div><button class="tg" id="u-shuffle" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="tr" style="margin-top:14px"><button class="btn" id="u-connect">Connect</button><button class="btn ghost" id="u-reload">Reload playlists</button></div>
+        <div id="u-first">
         <div class="h" style="margin-top:22px"><span>FIRST RUN</span><span></span></div>
         <ol class="steps" id="u-steps">
           <li>Create an app at developer.spotify.com</li>
@@ -242,6 +244,12 @@
           <li>Paste the app's Client ID above and save</li>
           <li>Connect, then approve in the browser</li>
         </ol>
+        </div>
+        <div class="h" style="margin-top:22px"><span>CONTROL</span><span>FROM ANYWHERE</span></div>
+        <div class="set"><div><div class="lbl-l">Panel icon</div><div class="sub">Mood and timer in the panel; closing the window keeps Vibe running</div></div><button class="tg" id="u-tray" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+        <div class="set"><div><div class="lbl-l">Shortcuts</div><div class="sub">Work anywhere, and start Vibe if it isn't running</div></div><span class="tr"><select class="sel" id="u-prefix" aria-label="Shortcut keys"></select><button class="tg" id="u-keys" aria-pressed="false"><span>ON</span><span>OFF</span></button></span></div>
+        <div class="keylist" id="u-keylist" role="list"></div>
+        <div class="set"><div><div class="lbl-l">Notifications</div><div class="sub" id="u-notify-sub">During Do Not Disturb: in the panel label</div></div><span class="tr"><span class="chips" id="u-notify" role="group" aria-label="Notify about"><button class="chip" data-n="mood" aria-pressed="false">MOOD</button><button class="chip" data-n="pause" aria-pressed="false">PAUSE</button><button class="chip" data-n="summary" aria-pressed="false">AT QUIT</button></span><button class="btn ghost" id="u-notify-try">Try</button></span></div>
       </div>
       <div class="pane">
         <div class="h"><span>VIBE</span><span>LINUX</span></div>
