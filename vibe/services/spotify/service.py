@@ -55,6 +55,13 @@ class SpotifyService:
     def request(self, cmd: str, *args: Any) -> None:
         self.commands.put((cmd, args))
 
+    def list_devices(self) -> list[dict[str, Any]]:
+        client = self._ensure_client()
+        if client is None or not client.connected:
+            raise NotConnected()
+        return [{"name": d.get("name"), "type": d.get("type"), "active": bool(d.get("is_active"))}
+                for d in client.devices() if d.get("name")]
+
     def list_playlists(self) -> list[dict[str, Any]]:
         client = self._ensure_client()
         if client is None or not client.connected:
@@ -223,7 +230,8 @@ class SpotifyService:
         assert self.client is not None
         device = self._find_device()
         if device is None:
-            self._status("Spotify app not open")
+            if not self._preferred():
+                self._status("Spotify app not open")
             self._set_active(False)
             self.backoff_until = time.time() + 10
             return
@@ -244,12 +252,28 @@ class SpotifyService:
         self._sync_mute_and_volume()
         self._last_np = 0
 
+    def _preferred(self) -> str:
+        return (self.state.spotify_device or "").strip()
+
+    def _player(self) -> str:
+        return self._mpris.player_for_device(self._preferred())
+
     def _find_device(self) -> Optional[dict[str, Any]]:
-        """This computer's Spotify app, opening it if needed. Another device
-        on the account is used only when the local app can't be started:
-        stale entries (e.g. a client that isn't running) fail to play."""
+        """The device chosen in settings (e.g. spotatui), or else this
+        computer's Spotify app, opening it if needed. Another device on the
+        account is used only when the local app can't be started: stale
+        entries (e.g. a client that isn't running) fail to play."""
         assert self.client is not None
         devices = self.client.devices()
+        preferred = self._preferred()
+        if preferred:
+            for d in devices:
+                if (d.get("name") or "").lower() == preferred.lower() and not d.get("is_restricted"):
+                    return d
+            # A chosen client like spotatui runs in a terminal; Vibe doesn't
+            # start it, and doesn't silently play somewhere else instead.
+            self._status(f"{preferred} is not running")
+            return None
         device = local_device(devices, self._host)
         if device is not None:
             return device
@@ -287,7 +311,7 @@ class SpotifyService:
 
     def _update_now_playing(self) -> None:
         now = time.time()
-        np = self._mpris.now_playing()
+        np = self._mpris.now_playing(self._player())
         if np is None and now - self._last_np >= WEBAPI_NOW_PLAYING_EVERY_S and self.client:
             self._last_np = now
             pb = self.client.playback()

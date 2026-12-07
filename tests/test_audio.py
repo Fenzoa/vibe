@@ -28,3 +28,29 @@ def test_ambient_prefers_named_file(tmp_path):
 def test_ambient_shipped_files_cover_every_mood():
     for vibe in ("Focus", "Chill", "Happy", "Stress", "Sleep"):
         assert ambient_for(vibe) is not None
+
+
+def test_switching_local_music_off_stops_it():
+    import threading
+    import time
+
+    from vibe.services.audio import SonicModule
+    from vibe.state import AppState, Vibe
+
+    s = AppState(current_vibe=Vibe.CHILL)
+    s.spotify_status = "not set up"
+    m = SonicModule(s)
+    t = threading.Thread(target=m.run, daemon=True)
+    t.start()
+    try:
+        for _ in range(60):
+            if m.music_ch is not None and m.music_ch.get_busy():
+                break
+            time.sleep(0.1)
+        assert m.music_ch.get_busy()
+        s.local_music = False
+        time.sleep(1.5)
+        assert not m.music_ch.get_busy()
+    finally:
+        s.shutdown()
+        t.join(5)

@@ -199,15 +199,22 @@ class FakeClient:
 class FakeMpris:
     def __init__(self):
         self.launched = 0
+        self.asked = []
 
-    def running(self):
+    @staticmethod
+    def player_for_device(name):
+        from vibe.services.spotify.mpris import player_for_device
+        return player_for_device(name)
+
+    def running(self, player="spotify"):
         return True
 
     def launch(self):
         self.launched += 1
         return True
 
-    def now_playing(self):
+    def now_playing(self, player="spotify"):
+        self.asked.append(player)
         return {"title": "Song", "artist": "Band", "album": "", "art": None, "playing": True, "source": "spotify"}
 
 
@@ -273,7 +280,7 @@ def test_no_device_launches_spotify_then_gives_up_cleanly(monkeypatch):
     from vibe.services.spotify import service as svc_mod
     monkeypatch.setattr(svc_mod, "DEVICE_WAIT_S", 0.1)
     state, client, svc = make(client=FakeClient(devices=[]))
-    svc._mpris.running = lambda: False
+    svc._mpris.running = lambda player="spotify": False
     state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
     svc.tick()
     assert svc._mpris.launched == 1
@@ -306,6 +313,47 @@ def test_local_music_yields_to_spotify():
     assert not spotify_owns_music(s, "Focus")  # fall back to local music
 
 
+def test_local_music_waits_for_spotify_at_startup_and_can_be_switched_off():
+    from vibe.services.audio import local_music_allowed
+    s = AppState(spotify_client_id=CID)  # status starts as "starting"
+    s.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "x"}}
+    assert not local_music_allowed(s, "Focus")
+    s.spotify_status = "not connected"
+    assert local_music_allowed(s, "Focus")
+    s.local_music = False
+    assert not local_music_allowed(s, "Chill")
+
+
+def test_chosen_device_is_used_and_never_replaced():
+    tui = {"id": "tui", "type": "Computer", "name": "spotatui"}
+    local = {"id": "dev", "type": "Computer", "name": "host"}
+    state, client, svc = make(client=FakeClient(devices=[local, tui]))
+    state.spotify_device = "spotatui"
+    state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
+    svc.tick()
+    assert svc.device_id == "tui"
+    svc.tick()
+    assert svc._mpris.asked[-1] == "spotatui"  # now playing read from spotatui
+
+
+def test_chosen_device_missing_does_not_fall_back_or_launch():
+    state, client, svc = make(client=FakeClient(devices=[{"id": "dev", "type": "Computer", "name": "host"}]))
+    state.spotify_device = "spotatui"
+    state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
+    svc.tick()
+    assert "play" not in names(client)
+    assert svc._mpris.launched == 0
+    assert state.spotify_status == "spotatui is not running"
+    assert not state.spotify_active
+
+
+def test_mpris_player_names():
+    from vibe.services.spotify.mpris import player_for_device
+    assert player_for_device("") == "spotify"
+    assert player_for_device("spotatui") == "spotatui"
+    assert player_for_device("Living Room TV") == "spotify"
+
+
 # ── regressions from the first live test ─────────────────────────────────────
 
 def test_player_command_with_non_json_200_body_is_fine(tmp_path):
@@ -328,7 +376,7 @@ def test_local_app_preferred_over_stale_other_device(monkeypatch):
     local = {"id": "dev", "type": "Computer", "name": "host"}
     client = FakeClient(devices=[stale])
     state, client, svc = make(client=client)
-    svc._mpris.running = lambda: False
+    svc._mpris.running = lambda player="spotify": False
 
     def launch():
         client._devices = [stale, local]  # the desktop app registers itself

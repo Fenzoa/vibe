@@ -79,6 +79,8 @@ class VibeAPI:
             "ambientVolume": round(float(s.ambient_volume), 3),
             "binauralWave": s.binaural_wave,
             "infiniteLoop": s.infinite_loop,
+            "localMusic": s.local_music,
+            "ambientEnabled": s.ambient_enabled,
             "dndEnabled": s.dnd_enabled,
             "hidePanel": s.hide_panel,
             "killOnDetect": s.kill_on_detect,
@@ -100,6 +102,7 @@ class VibeAPI:
                 "user": s.spotify_user,
                 "enabled": s.spotify_enabled,
                 "shuffle": s.spotify_shuffle,
+                "device": s.spotify_device,
                 "active": s.spotify_active,
                 "nowPlaying": s.now_playing,
                 "moodPlaylists": {k: dict(v) for k, v in s.mood_playlists.items()},
@@ -216,6 +219,31 @@ class VibeAPI:
                 self._state.mood_playlists[mood] = {"uri": uri, "name": name or uri}
             else:
                 self._state.mood_playlists.pop(mood, None)
+        return self._changed()
+
+    def spotify_devices(self) -> dict[str, Any]:
+        if self._spotify is None:
+            return {"ok": False, "error": "Spotify unavailable", "devices": []}
+        try:
+            return {"ok": True, "devices": self._spotify.list_devices()}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "devices": []}
+
+    def set_spotify_device(self, name: str = "") -> dict[str, Any]:
+        with self._state.lock:
+            self._state.spotify_device = (name or "").strip()[:64]
+        if self._spotify is not None:
+            self._spotify.request("restart")
+        return self._changed()
+
+    def set_local_music(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.local_music = bool(enabled)
+        return self._changed()
+
+    def set_ambient_enabled(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.ambient_enabled = bool(enabled)
         return self._changed()
 
     def set_spotify_enabled(self, enabled: bool) -> dict[str, Any]:

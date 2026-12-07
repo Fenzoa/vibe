@@ -1397,6 +1397,10 @@
             <input id="sp-cid" type="text" placeholder="Spotify Client ID" autocomplete="off" />
             <button class="btn" onclick="spSaveCid()">Save</button>
           </div>
+          <div class="sp-row" id="sp-device-row" hidden>
+            <label for="sp-device">Play on</label>
+            <select id="sp-device" onchange="spSetDevice(this.value)"></select>
+          </div>
           <div id="sp-moods" hidden></div>
           <div class="toggle-row" id="sp-toggles" hidden>
             <div>
@@ -1478,6 +1482,26 @@
                   onchange="sendVolume()"
                 />
                 <span class="slider-val">40%</span>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Local music</div>
+                  <div class="toggle-sub">Songs from assets/audio/music when Spotify isn't playing</div>
+                </div>
+                <label class="toggle">
+                  <input id="tog-local-music" type="checkbox" onchange="safeCall('set_local_music', this.checked)" />
+                  <span class="sl"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-label">Ambient layer</div>
+                  <div class="toggle-sub">Background track under the music</div>
+                </div>
+                <label class="toggle">
+                  <input id="tog-ambient-on" type="checkbox" onchange="safeCall('set_ambient_enabled', this.checked)" />
+                  <span class="sl"></span>
+                </label>
               </div>
               <div class="toggle-row">
                 <div>
@@ -1829,6 +1853,8 @@
     // ───────────────── applyState (Python → UI) ─────────────────
     function applyState(s) {
       renderSpotify(s.spotify);
+      setToggle("tog-local-music", s.localMusic);
+      setToggle("tog-ambient-on", s.ambientEnabled);
       if (!s) return;
 
       // Header vibe
@@ -2374,6 +2400,8 @@
       show("sp-prev", connected && sp.active);
       show("sp-next", connected && sp.active);
       show("sp-moods", connected);
+      show("sp-device-row", connected);
+      if (connected) renderDeviceSelect(sp.device || "");
       show("sp-toggles", connected);
       show("sp-toggles2", connected);
       setToggle("tog-sp-enabled", sp.enabled);
@@ -2423,6 +2451,40 @@
         row.append(lab, sel);
         box.append(row);
       }
+    }
+
+    let spDevices = null;
+    let spDevKey = "";
+    async function spLoadDevices() {
+      const res = await safeCall("spotify_devices");
+      spDevices = res && res.ok ? res.devices : [];
+      spDevKey = "";
+      renderDeviceSelect((vibeState.spotify || {}).device || "");
+    }
+    function renderDeviceSelect(current) {
+      if (spDevices === null) { spDevices = []; spLoadDevices(); return; }
+      const key = current + "|" + spDevices.map((d) => d.name).join(",");
+      if (key === spDevKey) return;
+      spDevKey = key;
+      const sel = document.getElementById("sp-device");
+      sel.innerHTML = "";
+      sel.add(new Option("This computer's Spotify app", ""));
+      const names = new Set();
+      for (const d of spDevices) {
+        names.add(d.name);
+        const o = new Option(d.name + (d.type ? ` (${d.type.toLowerCase()})` : ""), d.name);
+        if (d.name === current) o.selected = true;
+        sel.add(o);
+      }
+      if (current && !names.has(current)) {
+        const o = new Option(current + " (not running)", current);
+        o.selected = true;
+        sel.add(o);
+      }
+    }
+    async function spSetDevice(name) {
+      await safeCall("set_spotify_device", name);
+      spDevKey = "";
     }
 
     async function spSaveCid() {

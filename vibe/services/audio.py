@@ -155,7 +155,13 @@ class MusicStream:
         pygame.mixer.music.play()
 
 
-SPOTIFY_LIVE_STATUSES = {"connected", "playing", "starting Spotify"}
+# "starting" covers the first second after launch, before the Spotify
+# service has reported, so local music doesn't start and then get cut off.
+SPOTIFY_LIVE_STATUSES = {"starting", "connected", "playing", "starting Spotify"}
+
+
+def local_music_allowed(state, vibe: str) -> bool:
+    return bool(getattr(state, "local_music", True)) and not spotify_owns_music(state, vibe)
 
 
 def spotify_owns_music(state, vibe: str) -> bool:
@@ -277,7 +283,8 @@ class SonicModule:
         vibe   = self._vibe_str()
         muted  = self.state.muted
         mv     = 0.0 if muted else float(self.state.music_volume)
-        av     = 0.0 if muted else float(self.state.ambient_volume)
+        ambient_on = bool(getattr(self.state, "ambient_enabled", True))
+        av     = 0.0 if muted or not ambient_on else float(self.state.ambient_volume)
         bv     = 0.0 if muted else float(self.state.binaural_volume)
         wave   = self.state.binaural_wave
 
@@ -296,9 +303,13 @@ class SonicModule:
         if wave != self.current_wave:
             self._restart_binaural_thread()
 
-        spotify = spotify_owns_music(self.state, vibe)
+        # "spotify" here means: local music must stay silent (Spotify plays,
+        # or local music is switched off).
+        spotify = not local_music_allowed(self.state, vibe)
         if spotify and self.music_ch is not None and self.music_ch.get_busy():
             self.music_ch.fadeout(600)
+        if not ambient_on and self.ambient_ch is not None and self.ambient_ch.get_busy():
+            self.ambient_ch.fadeout(600)
 
         # Skip requested from UI (VibeAPI.skip_track sets this flag).
         # While Spotify plays, the Spotify service handles skip instead.
@@ -330,6 +341,7 @@ class SonicModule:
             and not self.ambient_ch.get_busy()
             and self.ambient_sound is not None
             and self.state.infinite_loop
+            and ambient_on
             and not muted
         ):
             self.ambient_ch.play(self.ambient_sound, loops=-1)
@@ -343,7 +355,7 @@ class SonicModule:
 
         self.playlist = Playlist(vibe)
         if (self.playlist.has_tracks and self.music_ch is not None
-                and not spotify_owns_music(self.state, vibe)):
+                and local_music_allowed(self.state, vibe)):
             self._fadeout_music(ms=800)
             self._play_next_track(mv)
 

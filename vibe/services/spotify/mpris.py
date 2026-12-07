@@ -12,7 +12,8 @@ from typing import Any, Optional
 
 log = logging.getLogger("vibe.spotify.mpris")
 
-BUS_NAME = "org.mpris.MediaPlayer2.spotify"
+BUS_PREFIX = "org.mpris.MediaPlayer2."
+DEFAULT_PLAYER = "spotify"   # the Spotify desktop app; spotatui registers "spotatui"
 OBJ_PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
 FLATPAK_ID = "com.spotify.Client"
@@ -23,25 +24,32 @@ except ImportError:  # pragma: no cover
     dbus = None  # type: ignore[assignment]
 
 
-def _player() -> Any:
+def player_for_device(device_name: str) -> str:
+    """MPRIS player name for a Connect device ('' = the desktop app)."""
+    name = (device_name or "").strip().lower()
+    return name if name and name.replace("-", "").replace("_", "").isalnum() else DEFAULT_PLAYER
+
+
+def _player(player: str = DEFAULT_PLAYER) -> Any:
     if dbus is None:
         return None
     try:
         bus = dbus.SessionBus()
-        if not bus.name_has_owner(BUS_NAME):
+        name = BUS_PREFIX + player
+        if not bus.name_has_owner(name):
             return None
-        return bus.get_object(BUS_NAME, OBJ_PATH)
+        return bus.get_object(name, OBJ_PATH)
     except Exception as e:
         log.debug("MPRIS unavailable: %s", e)
         return None
 
 
-def running() -> bool:
-    return _player() is not None
+def running(player: str = DEFAULT_PLAYER) -> bool:
+    return _player(player) is not None
 
 
-def now_playing() -> Optional[dict[str, Any]]:
-    obj = _player()
+def now_playing(player: str = DEFAULT_PLAYER) -> Optional[dict[str, Any]]:
+    obj = _player(player)
     if obj is None:
         return None
     try:
@@ -65,8 +73,8 @@ def now_playing() -> Optional[dict[str, Any]]:
     }
 
 
-def _call(method: str, *args: Any) -> bool:
-    obj = _player()
+def _call(method: str, *args: Any, player: str = DEFAULT_PLAYER) -> bool:
+    obj = _player(player)
     if obj is None:
         return False
     try:
@@ -77,16 +85,16 @@ def _call(method: str, *args: Any) -> bool:
         return False
 
 
-def play_pause() -> bool:
-    return _call("PlayPause")
+def play_pause(player: str = DEFAULT_PLAYER) -> bool:
+    return _call("PlayPause", player=player)
 
 
-def next_track() -> bool:
-    return _call("Next")
+def next_track(player: str = DEFAULT_PLAYER) -> bool:
+    return _call("Next", player=player)
 
 
-def previous_track() -> bool:
-    return _call("Previous")
+def previous_track(player: str = DEFAULT_PLAYER) -> bool:
+    return _call("Previous", player=player)
 
 
 def launch() -> bool:

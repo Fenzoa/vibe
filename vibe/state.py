@@ -50,6 +50,8 @@ class AppState:
     reapply_requested: bool = False
 
     # Audio
+    local_music: bool = True          # play the local mood folders when Spotify isn't
+    ambient_enabled: bool = True
     music_volume: float = 0.65
     binaural_volume: float = 0.20
     ambient_volume: float = 0.40
@@ -62,10 +64,11 @@ class AppState:
     spotify_client_id: str = ""
     spotify_enabled: bool = True
     spotify_shuffle: bool = True
+    spotify_device: str = ""          # Connect device name; "" = this computer's Spotify app
     # mood -> {"uri": ..., "name": ...}
     mood_playlists: dict[str, dict[str, str]] = field(default_factory=dict)
     # Spotify (runtime)
-    spotify_status: str = "not set up"
+    spotify_status: str = "starting"
     spotify_user: Optional[str] = None
     spotify_active: bool = False      # Vibe is playing a Spotify playlist (local music stays off)
     now_playing: Optional[dict[str, Any]] = None
