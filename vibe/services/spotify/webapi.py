@@ -14,6 +14,7 @@ from .auth import Token, TokenStore, refresh
 log = logging.getLogger("vibe.spotify.api")
 
 API = "https://api.spotify.com/v1"
+RETRY_DELAY_S = 1.0
 
 
 class SpotifyError(Exception):
@@ -78,12 +79,21 @@ class SpotifyClient:
         if res.status_code == 401 and _retry:
             self._access(force_refresh=True)
             return self._req(method, path, params, json, _retry=False)
+        if res.status_code in (502, 503) and _retry:
+            # Spotify's edge sometimes fails once (e.g. "Turnstile Unavailable").
+            time.sleep(RETRY_DELAY_S)
+            return self._req(method, path, params, json, _retry=False)
         if res.status_code == 429:
             raise SpotifyError(429, "rate limited", float(res.headers.get("Retry-After", 5)))
-        if res.status_code in (200, 201):
-            return res.json() if res.content else None
-        if res.status_code in (202, 204):
-            return None
+        if res.status_code in (200, 201, 202, 204):
+            # Player commands sometimes answer 200 with a body that isn't
+            # JSON. Only GET responses carry data we need.
+            if method != "GET" or not res.content:
+                return None
+            try:
+                return res.json()
+            except ValueError as e:
+                raise SpotifyError(res.status_code, f"unreadable response: {e}") from e
         try:
             err = res.json().get("error", {})
             msg = err.get("reason") or err.get("message") or res.text[:200]
@@ -149,13 +159,22 @@ def _dev(device_id: Optional[str]) -> dict[str, str]:
     return {"device_id": device_id} if device_id else {}
 
 
+def local_device(devices: list[dict[str, Any]], hostname: str) -> Optional[dict[str, Any]]:
+    """This computer's Spotify desktop app (it registers under the hostname)."""
+    host = hostname.lower()
+    for d in devices:
+        if (not d.get("is_restricted") and d.get("type") == "Computer"
+                and (d.get("name") or "").lower() == host):
+            return d
+    return None
+
+
 def pick_device(devices: list[dict[str, Any]], hostname: str) -> Optional[dict[str, Any]]:
     """Prefer this computer's Spotify app, then whatever is active."""
     usable = [d for d in devices if not d.get("is_restricted")]
-    host = hostname.lower()
-    for d in usable:
-        if d.get("type") == "Computer" and (d.get("name") or "").lower() == host:
-            return d
+    mine = local_device(usable, hostname)
+    if mine is not None:
+        return mine
     for d in usable:
         if d.get("is_active"):
             return d

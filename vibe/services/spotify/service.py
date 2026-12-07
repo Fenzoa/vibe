@@ -20,7 +20,7 @@ import requests
 
 from . import auth, mpris
 from .auth import TokenStore
-from .webapi import NotConnected, SpotifyClient, SpotifyError, pick_device
+from .webapi import NotConnected, SpotifyClient, SpotifyError, local_device, pick_device
 
 log = logging.getLogger("vibe.spotify")
 
@@ -230,35 +230,41 @@ class SpotifyService:
         self.device_id = device["id"]
         log.info("Spotify: %s -> %s on %s", mood, mapping.get("name"), device.get("name"))
         self.client.play(self.device_id, context_uri=mapping["uri"])
+        # From here the playlist is playing: record that first so a failure
+        # in a follow-up call can never make the next tick start it again.
+        self.driven = (mood, mapping["uri"])
+        self.last_volume = None
+        self.paused_by_mute = False
         try:
             self.client.shuffle(bool(self.state.spotify_shuffle), self.device_id)
         except SpotifyError as e:
             log.debug("Shuffle not set: %s", e)
-        self.last_volume = None
-        self.paused_by_mute = False
-        self.driven = (mood, mapping["uri"])
         self._set_active(True)
         self._status("playing")
         self._sync_mute_and_volume()
         self._last_np = 0
 
     def _find_device(self) -> Optional[dict[str, Any]]:
+        """This computer's Spotify app, opening it if needed. Another device
+        on the account is used only when the local app can't be started:
+        stale entries (e.g. a client that isn't running) fail to play."""
         assert self.client is not None
-        device = pick_device(self.client.devices(), self._host)
+        devices = self.client.devices()
+        device = local_device(devices, self._host)
         if device is not None:
             return device
-        if not self._mpris.running():
+        launched = self._mpris.running() or self._mpris.launch()
+        if launched:
             self._status("starting Spotify")
-            if not self._mpris.launch():
-                return None
-        deadline = time.monotonic() + DEVICE_WAIT_S
-        while time.monotonic() < deadline and self.state.running:
-            if self.state.wait(1.5):
-                return None
-            device = pick_device(self.client.devices(), self._host)
-            if device is not None:
-                return device
-        return None
+            deadline = time.monotonic() + DEVICE_WAIT_S
+            while time.monotonic() < deadline and self.state.running:
+                if self.state.wait(1.5):
+                    return None
+                devices = self.client.devices()
+                device = local_device(devices, self._host)
+                if device is not None:
+                    return device
+        return pick_device(devices, self._host)
 
     def _sync_mute_and_volume(self) -> None:
         assert self.client is not None

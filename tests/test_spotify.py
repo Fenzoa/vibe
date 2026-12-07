@@ -304,3 +304,51 @@ def test_local_music_yields_to_spotify():
     assert not spotify_owns_music(s, "Chill")
     s.spotify_status = "Spotify app not open"
     assert not spotify_owns_music(s, "Focus")  # fall back to local music
+
+
+# ── regressions from the first live test ─────────────────────────────────────
+
+def test_player_command_with_non_json_200_body_is_fine(tmp_path):
+    bad = Resp(200, None); bad.content = b"x1"; bad.json = lambda: (_ for _ in ()).throw(ValueError("Extra data"))
+    c = client_with([bad], tmp_path)
+    assert c.play("dev", "spotify:playlist:1") is None
+
+
+def test_transient_502_is_retried_once(tmp_path, monkeypatch):
+    from vibe.services.spotify import webapi
+    monkeypatch.setattr(webapi, "RETRY_DELAY_S", 0)
+    c = client_with([Resp(503, {"error": {"message": "Turnstile Unavailable"}}), Resp(200, {"id": "u"})], tmp_path)
+    assert c.me() == {"id": "u"}
+
+
+def test_local_app_preferred_over_stale_other_device(monkeypatch):
+    from vibe.services.spotify import service as svc_mod
+    monkeypatch.setattr(svc_mod, "DEVICE_WAIT_S", 5)
+    stale = {"id": "tui", "type": "Computer", "name": "spotatui", "is_active": True}
+    local = {"id": "dev", "type": "Computer", "name": "host"}
+    client = FakeClient(devices=[stale])
+    state, client, svc = make(client=client)
+    svc._mpris.running = lambda: False
+
+    def launch():
+        client._devices = [stale, local]  # the desktop app registers itself
+        return True
+
+    svc._mpris.launch = launch
+    state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
+    svc.tick()
+    assert svc.device_id == "dev"
+
+
+def test_failure_after_play_does_not_restart_playlist():
+    state, client, svc = make()
+    state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
+
+    def boom(*a, **k):
+        raise SpotifyError(500, "volume broke")
+
+    client.volume = boom
+    svc.safe_tick()
+    svc.backoff_until = 0  # make the second tick really run
+    svc.safe_tick()
+    assert names(client).count("play") == 1
