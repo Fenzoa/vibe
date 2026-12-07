@@ -6,7 +6,8 @@ Vibe looks in ~/.config/vibe/hooks/ for executables named
 
 (an extension such as .sh or .py is allowed; .example and .disabled files
 are never run). On a change from Focus to Chill it runs focus-exit, any-exit,
-chill-enter, any-enter, one after the other. The starting mood's enter hooks
+chill-enter, any-enter, one after the other. If the mood has moved on while a
+slow hook ran, the rest of that mood's enter hooks are skipped. The starting mood's enter hooks
 run at launch and its exit hooks at quit.
 
 Each hook gets VIBE_EVENT (enter|exit), VIBE_REASON (start|change|quit),
@@ -188,6 +189,8 @@ class HooksModule:
         prev = self.entered
         if prev is not None:
             self.fire("exit", "change", now=mood, prev=prev)
+            # The exit hooks may have taken a while: enter the mood it is now.
+            mood = self.state.current_mood().name
         self.entered = mood
         self.fire("enter", "start" if prev is None else "change", now=mood, prev=prev or "")
 
@@ -229,7 +232,12 @@ class HooksModule:
             "VIBE_EVENT": event, "VIBE_REASON": reason,
             "VIBE_MOOD": now, "VIBE_PREV_MOOD": prev, "VIBE_COLOUR": colour,
         }
-        for path in hooks:
+        for i, path in enumerate(hooks):
+            if event == "enter" and i and self.state.running and self.state.current_mood().name != now:
+                # A slow hook ran past the mood: the rest of its enter hooks are out of date.
+                log.info("Hooks %s skipped: %s has already ended.",
+                         ", ".join(p.name for p in hooks[i:]), now)
+                break
             if deadline is not None and self.clock() >= deadline:
                 log.warning("Hook %s skipped: no time left at quit.", path.name)
                 continue

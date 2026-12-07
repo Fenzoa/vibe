@@ -162,3 +162,21 @@ def test_api_lists_hooks_without_a_running_service():
     files = {h["file"]: h for h in r["hooks"]}
     assert set(files) == {"focus-enter", "focus-enter.example"}
     assert files["focus-enter"]["executable"] and files["focus-enter"]["last"] is None
+
+
+def test_enter_hooks_stop_once_their_mood_has_ended(tmp_path):
+    import threading
+
+    state, mod, folder = make(tmp_path)
+    out = tmp_path / "out.txt"
+    state.current_vibe = "Focus"
+    mod.tick()
+    script(folder, "chill-enter", f"echo chill-enter >> {out}; sleep 1")
+    script(folder, "any-enter", f'echo "any-enter $VIBE_MOOD" >> {out}')
+    script(folder, "any-exit", f'echo "any-exit $VIBE_PREV_MOOD" >> {out}')
+    state.current_vibe = "Chill"
+    threading.Timer(0.3, lambda: setattr(state, "current_vibe", "Sleep")).start()
+    mod.tick()                                    # Chill: chill-enter runs, any-enter is out of date
+    mod.tick()                                    # Chill -> Sleep
+    assert out.read_text().splitlines() == [
+        "any-exit Focus", "chill-enter", "any-exit Chill", "any-enter Sleep"]

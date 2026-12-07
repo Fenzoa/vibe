@@ -208,6 +208,8 @@ Stage 3 notes:
 - A hook gets 30 s, then its process group is stopped (SIGTERM, then SIGKILL), so the children it started stop too. At quit the exit hooks share 5 s, and a running enter hook is cut to 5 s, so quitting stays within the 8 s shutdown wait.
 - An extension (`.sh`, `.py`) is allowed in the name; `.example`/`.disabled` files and non-executables are never run (the latter get one warning with the `chmod +x` line).
 - In `--dry-run` hooks are found and listed but not run.
+- Hooks run one after another, so a slow hook delays the ones after it. Moods passed through while a hook runs get no hooks, and once a mood has ended its remaining enter hooks are skipped. The live check on 2026-12-07 found Chill's `any-enter` running 30 s late, after the mood had moved on to Sleep; fixed.
+- Live check 2026-12-07: hook order, variables, the 30 s stop (with the hook's child process) and exit hooks at quit all as expected; all 16 desktop settings and the backlight back to the backup afterwards.
 - Vibe can't know what a hook changed, so it doesn't restore anything for hooks; the README asks for a matching exit hook.
 
 ## 8. Testing
