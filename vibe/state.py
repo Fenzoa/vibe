@@ -5,20 +5,12 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field, fields
-from enum import Enum
 from typing import Any, Optional
 
 from . import config
+from .moods import Mood, MoodRegistry
 
 log = logging.getLogger("vibe.state")
-
-
-class Vibe(str, Enum):
-    FOCUS = "Focus"
-    CHILL = "Chill"
-    HAPPY = "Happy"
-    STRESS = "Stress"
-    SLEEP = "Sleep"
 
 
 GUARDIAN_MODES = ("gentle", "firm", "oath")
@@ -39,7 +31,8 @@ class AppState:
     stop_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     # Core
-    current_vibe: Vibe = Vibe.FOCUS
+    moods: MoodRegistry = field(default_factory=MoodRegistry, repr=False)
+    current_vibe: str = "Focus"       # always a name in `moods`
     running: bool = True
     muted: bool = False
 
@@ -102,6 +95,16 @@ class AppState:
     sentinel_intercept_event: threading.Event = field(default_factory=threading.Event, repr=False)
     last_intercepted: Optional[str] = None
 
+    # ── moods ────────────────────────────────────────────────────────────────
+
+    def current_mood(self) -> Mood:
+        """The current mood; falls back to the first one if it was removed."""
+        m = self.moods.get(self.current_vibe)
+        if m is None:
+            m = self.moods.get(self.moods.first())
+        assert m is not None
+        return m
+
     # ── lifecycle ────────────────────────────────────────────────────────────
 
     def is_unlocked(self, app: str, now: Optional[float] = None) -> bool:
@@ -132,8 +135,8 @@ class AppState:
         with self.lock:
             for name in config.PERSISTED_FIELDS:
                 value = getattr(self, name)
-                if isinstance(value, Vibe):
-                    value = value.value
+                if isinstance(value, MoodRegistry):
+                    value = value.to_list()
                 elif isinstance(value, list):
                     value = list(value)
                 elif isinstance(value, dict):
@@ -145,13 +148,21 @@ class AppState:
         """Load saved settings, skipping any value of the wrong type."""
         defaults = {f.name: getattr(self, f.name) for f in fields(self)}
         with self.lock:
+            # Configs from before custom moods have no "moods": keep the built-ins.
+            if "moods" in values:
+                for problem in self.moods.load(values["moods"]):
+                    log.warning("Skipping saved mood: %s", problem)
             for name, value in values.items():
-                if name not in config.PERSISTED_FIELDS:
+                if name not in config.PERSISTED_FIELDS or name == "moods":
                     continue
                 try:
                     setattr(self, name, _coerce(name, value, defaults[name]))
                 except (TypeError, ValueError) as e:
                     log.warning("Ignoring saved %s=%r: %s", name, value, e)
+            if not self.moods.has(self.current_vibe):
+                self.current_vibe = self.moods.first()
+            # playlists of moods that no longer exist
+            self.mood_playlists = {k: v for k, v in self.mood_playlists.items() if self.moods.has(k)}
 
     def save(self) -> None:
         try:
@@ -161,8 +172,6 @@ class AppState:
 
 
 def _coerce(name: str, value: Any, default: Any) -> Any:
-    if isinstance(default, Vibe):
-        return Vibe(value)
     if isinstance(default, bool):
         if not isinstance(value, bool):
             raise TypeError("expected bool")

@@ -4,7 +4,7 @@ from vibe.api import VibeAPI
 from vibe.platform.dryrun import DryRunDesktop
 from vibe.services.activity import ActivityModule
 from vibe.services.analytics import AnalyticsDB
-from vibe.state import AppState, Vibe
+from vibe.state import AppState
 
 
 class Clock:
@@ -19,7 +19,7 @@ def test_each_minute_records_seconds_at_the_keyboard(tmp_path):
     db = AnalyticsDB(tmp_path / "a.db")
     clock = Clock(6000.0)  # start of a minute
     idle = iter([1000, 1000, 90_000, 90_000] + [500] * 20)
-    mod = ActivityModule(AppState(current_vibe=Vibe.FOCUS), db=db,
+    mod = ActivityModule(AppState(current_vibe="Focus"), db=db,
                          idle_reader=lambda: next(idle), clock=clock)
     for _ in range(4):        # 4 samples in minute 6000: 2 active
         mod.sample(); clock.t += 15
@@ -36,7 +36,7 @@ def test_unknown_activity_without_an_idle_monitor(tmp_path):
 
 
 def test_timeline_and_history():
-    s = AppState(current_vibe=Vibe.CHILL)
+    s = AppState(current_vibe="Chill")
     s.session_start = time.time() - 300
     db = AnalyticsDB()
     sid = db.start_session("Chill"); db.add_minutes(sid, 12)

@@ -1,10 +1,10 @@
 from vibe import config
-from vibe.state import AppState, Vibe
+from vibe.state import AppState
 
 
 def test_settings_round_trip():
     s = AppState()
-    s.current_vibe = Vibe.SLEEP
+    s.current_vibe = "Sleep"
     s.music_volume = 0.3
     s.blocked_processes = ["Discord"]
     s.guardian_mode = "oath"
@@ -12,7 +12,7 @@ def test_settings_round_trip():
 
     t = AppState()
     t.apply_settings(config.load())
-    assert t.current_vibe is Vibe.SLEEP
+    assert t.current_vibe == "Sleep"
     assert t.music_volume == 0.3
     assert t.blocked_processes == ["Discord"]
     assert t.guardian_mode == "oath"
@@ -28,7 +28,7 @@ def test_bad_values_are_ignored():
         "intercept_count": 99,  # not a persisted field
         "muted": True,
     })
-    assert s.current_vibe is Vibe.FOCUS
+    assert s.current_vibe == "Focus"
     assert s.music_volume == 0.65
     assert s.guardian_mode == "gentle"
     assert s.blocked_processes == ["Discord", "steam", "heroic", "lutris"]

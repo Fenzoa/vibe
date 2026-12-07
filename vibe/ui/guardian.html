@@ -82,11 +82,11 @@
   footer .r { margin-left: auto; text-transform: uppercase; }
 
   .mz { transform-box: fill-box; transform-origin: 50% 80%; }
-  .mz-Focus { animation: nod 3.2s ease-in-out infinite; }
-  .mz-Chill { animation: melt 4s ease-in-out infinite; }
-  .mz-Happy { animation: hop .9s cubic-bezier(.3, 0, .3, 1) infinite; }
-  .mz-Stress { animation: shake .25s steps(2) infinite; }
-  .mz-Sleep { animation: drift 5s ease-in-out infinite; }
+  .mz-focus { animation: nod 3.2s ease-in-out infinite; }
+  .mz-chill { animation: melt 4s ease-in-out infinite; }
+  .mz-happy { animation: hop .9s cubic-bezier(.3, 0, .3, 1) infinite; }
+  .mz-stress { animation: shake .25s steps(2) infinite; }
+  .mz-sleep { animation: drift 5s ease-in-out infinite; }
   @keyframes nod { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-6deg); } 86% { transform: rotate(4deg); } }
   @keyframes melt { 50% { transform: scale(1.08, .9); } }
   @keyframes hop { 0%, 100% { transform: translateY(0) scale(1.05, .95); } 45% { transform: translateY(-6px) scale(.97, 1.03); } }
@@ -101,11 +101,11 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <!-- mascots: same drawings as index.html -->
-  <symbol id="m-Focus" viewBox="0 0 130 130"><circle cx="65" cy="72" r="46" style="fill:var(--mf);stroke:#fff;stroke-width:6"/><rect x="34" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><rect x="70" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><line x1="60" y1="64" x2="70" y2="64" style="stroke:var(--me)" stroke-width="4"/><circle cx="47" cy="66" r="4" style="fill:var(--me)"/><circle cx="83" cy="66" r="4" style="fill:var(--me)"/><path d="M57 95 h16" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
-  <symbol id="m-Chill" viewBox="0 0 130 130"><path d="M12 104 Q18 62 65 64 Q112 62 118 104 Z" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M45 84 q6 5 12 0 M73 84 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
-  <symbol id="m-Happy" viewBox="0 0 130 130"><path d="M65 16 L79 49 L114 52 L87 75 L96 110 L65 91 L34 110 L43 75 L16 52 L51 49Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><circle cx="56" cy="66" r="4" style="fill:var(--me)"/><circle cx="74" cy="66" r="4" style="fill:var(--me)"/><path d="M56 78 q9 9 18 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
-  <symbol id="m-Stress" viewBox="0 0 130 130"><rect x="25" y="46" width="80" height="66" rx="30" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M50 32 q5 -10 0 -20 M65 34 q5 -10 0 -20 M80 32 q5 -10 0 -20" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur="1.4s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 2;0 -3;0 2" dur="1.4s" repeatCount="indefinite"/></path><path d="M48 72 l10 4 M82 72 l-10 4 M55 94 h20" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
-  <symbol id="m-Sleep" viewBox="0 0 130 130"><path d="M86 18 A50 50 0 1 0 112 94 A40 40 0 1 1 86 18Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><path d="M46 72 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/><text x="94" y="42" font-family="Darumadrop One" font-size="16" fill="#fff">z<animate attributeName="opacity" values="0;1;0" dur="3s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 6;6 -6" dur="3s" repeatCount="indefinite"/></text></symbol>
+  <symbol id="m-focus" viewBox="0 0 130 130"><circle cx="65" cy="72" r="46" style="fill:var(--mf);stroke:#fff;stroke-width:6"/><rect x="34" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><rect x="70" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><line x1="60" y1="64" x2="70" y2="64" style="stroke:var(--me)" stroke-width="4"/><circle cx="47" cy="66" r="4" style="fill:var(--me)"/><circle cx="83" cy="66" r="4" style="fill:var(--me)"/><path d="M57 95 h16" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="m-chill" viewBox="0 0 130 130"><path d="M12 104 Q18 62 65 64 Q112 62 118 104 Z" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M45 84 q6 5 12 0 M73 84 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="m-happy" viewBox="0 0 130 130"><path d="M65 16 L79 49 L114 52 L87 75 L96 110 L65 91 L34 110 L43 75 L16 52 L51 49Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><circle cx="56" cy="66" r="4" style="fill:var(--me)"/><circle cx="74" cy="66" r="4" style="fill:var(--me)"/><path d="M56 78 q9 9 18 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="m-stress" viewBox="0 0 130 130"><rect x="25" y="46" width="80" height="66" rx="30" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M50 32 q5 -10 0 -20 M65 34 q5 -10 0 -20 M80 32 q5 -10 0 -20" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur="1.4s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 2;0 -3;0 2" dur="1.4s" repeatCount="indefinite"/></path><path d="M48 72 l10 4 M82 72 l-10 4 M55 94 h20" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="m-sleep" viewBox="0 0 130 130"><path d="M86 18 A50 50 0 1 0 112 94 A40 40 0 1 1 86 18Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><path d="M46 72 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/><text x="94" y="42" font-family="Darumadrop One" font-size="16" fill="#fff">z<animate attributeName="opacity" values="0;1;0" dur="3s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 6;6 -6" dur="3s" repeatCount="indefinite"/></text></symbol>
 </defs></svg>
 
 <header class="bar">
@@ -158,11 +158,8 @@
   const norm = (s) => s.replace(/[—–‘’“”…]/g, (c) => EQUIV[c]);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pad = (n) => String(n).padStart(2, "0");
-  const MOOD = {
-    Focus: ["#5f8bff", "#d9e3ff", "#141a33", "#3c4a80"], Chill: ["#33c29a", "#d3f3e8", "#0b3326", "#1f6b52"],
-    Happy: ["#ff7eb6", "#ffdcea", "#3a0f22", "#8a2d58"], Stress: ["#ff6a3d", "#ffdccf", "#3a1000", "#8a3416"],
-    Sleep: ["#9a7bff", "#e6defd", "#1f1440", "#5040a0"],
-  };
+  // used only if Python sent no colours for the mood
+  const FALLBACK = { c: "#5f8bff", p: "#d9e3ff", ink: "#141a33", sub: "#3c4a80", shape: "focus" };
   const MODE = { gentle: "Gentle · 10 s pause", firm: "Firm · 30 s pause", oath: "Oath · type to unlock" };
 
   let S = null, remaining = 0, total = 0, busy = false;
@@ -195,7 +192,8 @@
   }
 
   function render() {
-    const mood = MOOD[S.vibe] ? S.vibe : "Focus", [c, p, ink, sub] = MOOD[mood];
+    const mood = S.vibe || "Focus", look = { ...FALLBACK, ...(S.look || {}) };
+    const { c, p, ink, sub, shape } = look;
     const ambient = S.kind === "ambient", app = S.app || "";
     const now = new Date(), hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     $("mode-label").textContent = ambient ? "" : MODE[S.mode] || "";
@@ -214,7 +212,7 @@
       $("lede").textContent = `${app} was opened during your ${mood} session. Read this first.`;
       $("code").innerHTML = barcode(app);
     }
-    $("mascot").innerHTML = `<svg viewBox="0 0 130 130" class="mz mz-${mood}" style="--mf:${c};--me:${ink};--mg:#fff"><use href="#m-${mood}"/></svg>`;
+    $("mascot").innerHTML = `<svg viewBox="0 0 130 130" class="mz mz-${shape}" style="--mf:${c};--me:${ink};--mg:#fff"><use href="#m-${shape}"/></svg>`;
     $("foot-mood").textContent = mood;
     $("foot-l").textContent = ambient ? "is still on" : "is waiting for you";
 

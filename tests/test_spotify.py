@@ -13,7 +13,7 @@ from vibe.services.spotify import auth
 from vibe.services.spotify.auth import Token, TokenStore
 from vibe.services.spotify.service import SpotifyService
 from vibe.services.spotify.webapi import NotConnected, SpotifyClient, SpotifyError, pick_device
-from vibe.state import AppState, Vibe
+from vibe.state import AppState
 
 CID = "0" * 32
 
@@ -247,7 +247,7 @@ def test_switching_to_unmapped_mood_pauses_and_hands_back():
     state, client, svc = make()
     state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
     svc.tick()
-    state.current_vibe = Vibe.CHILL
+    state.current_vibe = "Chill"
     svc.tick()
     assert names(client)[-1] == "pause"
     assert not state.spotify_active

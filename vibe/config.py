@@ -54,6 +54,7 @@ def ensure_dirs() -> None:
 # AppState fields that are saved between runs. Anything not listed here
 # (counters, timers, runtime flags) starts fresh every launch.
 PERSISTED_FIELDS: tuple[str, ...] = (
+    "moods",              # before current_vibe: the mood must exist
     "current_vibe",
     "muted",
     "dark_mode",

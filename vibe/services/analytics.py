@@ -142,6 +142,13 @@ class AnalyticsDB:
             ).fetchall()
         return {a: int(n) for a, n in rows}
 
+    def rename_vibe(self, old: str, new: str) -> None:
+        """Keep a renamed mood's history under its new name."""
+        with self._lock:
+            for table in ("vibe_sessions", "intercepts", "activity"):
+                self._conn.execute(f"UPDATE {table} SET vibe = ? WHERE vibe = ?", (new, old))
+            self._conn.commit()
+
     def close(self) -> None:
         try:
             self._conn.close()

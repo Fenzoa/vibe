@@ -1,6 +1,6 @@
 from vibe.platform import DryRunDesktop
 from vibe.services.theme import ThemeModule
-from vibe.state import AppState, Vibe
+from vibe.state import AppState
 
 
 def test_mood_change_applies_everything_once():
@@ -28,7 +28,7 @@ def test_switching_mood_resets_mood_defaults():
     state, desk = AppState(), DryRunDesktop()
     mod = ThemeModule(state, desk)
     mod.tick()
-    state.current_vibe = Vibe.HAPPY
+    state.current_vibe = "Happy"
     mod.tick()
     assert desk.current["dark"] is False
     assert desk.current["accent"] == "Sand"

@@ -6,8 +6,8 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
 
 ## What it does
 
-- **Five moods:** Focus, Chill, Happy, Stress and Sleep. Each one has its own wallpaper, Mint-Y theme colour, screen warmth (Night Light), binaural wave and music.
-- **Music:** a Spotify playlist per mood (Premium needed), played on the Spotify app, spotatui or another device. If you'd rather not use Spotify, local songs from `assets/audio/music/<mood>/` play instead.
+- **Moods:** Focus, Chill, Happy, Stress and Sleep to start with. Each one has its own wallpaper, Mint-Y theme colour, screen warmth (Night Light), binaural wave and music. In the **Moods** tab you can change any of them or make your own (up to eight): name, colour, mascot, wallpaper (bundled or any image of yours), theme, warmth and tone.
+- **Music:** a Spotify playlist per mood (Premium needed), played on the Spotify app, spotatui or another device. If you'd rather not use Spotify, local songs play instead: the bundled ones in `assets/audio/music/<mood>/` and your own in `~/.local/share/vibe/music/<mood>/` (the folder name is the mood's name in lower case, with spaces as dashes, e.g. `deep-work`).
 - **Binaural tone and ambient layer**, each with its own volume, mixed under the music.
 - **Guardian:** watches for apps on your list (Discord and Steam, for example). When one opens, a full-screen pause appears. Pick one of three modes:
   - **Gentle:** a 10 second pause, then your choice.
@@ -73,6 +73,8 @@ Spotify keeps new developer apps in development mode, so each person who uses Vi
 | Settings | `~/.config/vibe/config.json` |
 | History (sessions, activity, Guardian events) | `~/.local/share/vibe/analytics.db` |
 | Log | `~/.local/state/vibe/vibe.log` |
+| Your wallpapers (copied in when you pick one) | `~/.local/share/vibe/wallpapers/` |
+| Your music per mood | `~/.local/share/vibe/music/<mood>/` |
 
 ## Development
 

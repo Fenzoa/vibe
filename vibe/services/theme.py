@@ -4,33 +4,19 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from .. import config
 from ..platform import Desktop
 
 log = logging.getLogger("vibe.theme")
 
-WP_DIR = config.ASSET_DIR / "wallpapers"
 POLL_INTERVAL = 0.5
-
-VIBE_CONFIG: dict[str, dict[str, Any]] = {
-    "Focus":  {"accent": "Purple", "dark": True,  "temp": 4200, "wp": "rainylibrary.jpg"},
-    "Chill":  {"accent": "Blue",   "dark": True,  "temp": 5000, "wp": "oceanhorizon.jpg"},
-    "Happy":  {"accent": "Sand",   "dark": False, "temp": 5800, "wp": "goldenhour.jpg"},
-    "Stress": {"accent": "Red",    "dark": True,  "temp": 3200, "wp": "amberember.jpg"},
-    "Sleep":  {"accent": "Teal",   "dark": True,  "temp": 2700, "wp": "movinggalaxy.jpg"},
-}
 
 
 class ThemeModule:
     def __init__(self, state: Any, desktop: Desktop) -> None:
         self.state = state
         self.desktop = desktop
-        self.last_vibe: Optional[str] = None
+        self.last_vibe: Optional[tuple[Any, ...]] = None
         self.applied: dict[str, Any] = {}
-
-    def _vibe_str(self) -> str:
-        v = self.state.current_vibe
-        return v.value if hasattr(v, "value") else str(v)
 
     def run(self) -> None:
         log.info("Theme service started.")
@@ -40,20 +26,20 @@ class ThemeModule:
         log.info("Theme service stopped.")
 
     def tick(self) -> None:
-        vibe = self._vibe_str()
-        cfg = VIBE_CONFIG.get(vibe)
-        if cfg is None:
-            return
+        mood = self.state.current_mood()
+        # An edit in the Moods tab counts as a change, so it shows at once.
+        vibe = (mood.name, mood.wallpaper, mood.dark, mood.warmth, mood.accent)
 
         if vibe != self.last_vibe:
             # A mood change resets the per-mood defaults; manual tweaks after
             # that (dark toggle, temperature slider) are kept until the next change.
             with self.state.lock:
-                self.state.dark_mode = cfg["dark"]
-                self.state.screen_temp_k = cfg["temp"]
+                self.state.dark_mode = mood.dark
+                self.state.screen_temp_k = mood.warmth
             self.applied.pop("wallpaper", None)
+            if self.last_vibe is None or self.last_vibe[0] != mood.name:
+                log.info("Theme: mood %s", mood.name)
             self.last_vibe = vibe
-            log.info("Theme: mood %s", vibe)
 
         if getattr(self.state, "reapply_requested", False):
             with self.state.lock:
@@ -61,9 +47,9 @@ class ThemeModule:
             self.applied.clear()
 
         wanted = {
-            "wallpaper": WP_DIR / cfg["wp"],
+            "wallpaper": mood.wallpaper_path(),
             "dark": bool(self.state.dark_mode),
-            "accent": cfg["accent"] if self.state.accent_sync else None,
+            "accent": mood.accent if self.state.accent_sync else None,
             "temperature": int(self.state.screen_temp_k),
         }
         for key, value in wanted.items():
@@ -75,7 +61,9 @@ class ThemeModule:
     def _apply(self, key: str, value: Any) -> None:
         try:
             if key == "wallpaper":
-                if value.exists():
+                if value is None:
+                    pass
+                elif value.exists():
                     self.desktop.set_wallpaper(value)
                 else:
                     log.warning("Wallpaper not found: %s", value)

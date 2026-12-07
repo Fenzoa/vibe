@@ -83,6 +83,8 @@ class Session:
     vibe: str
     entry: dict[str, Any]
     unlock_minutes: int
+    # the mood's colours and mascot shape, for the popup
+    look: dict[str, str] = field(default_factory=dict)
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     opened: float = field(default_factory=time.time)
 
@@ -98,6 +100,7 @@ class Session:
             "app": self.app,
             "mode": self.mode,
             "vibe": self.vibe,
+            "look": dict(self.look),
             "waitSeconds": max(0, int(round(self.wait_s - (time.time() - self.opened)))),
             "unlockMinutes": self.unlock_minutes,
             "text": e["text"],
@@ -129,8 +132,14 @@ class GuardianModule:
         self._lock = threading.Lock()
 
     def _vibe(self) -> str:
-        v = self.state.current_vibe
-        return v.value if hasattr(v, "value") else str(v)
+        return str(self.state.current_vibe)
+
+    def _look(self) -> dict[str, str]:
+        mood = getattr(self.state, "current_mood", None)
+        if mood is None:
+            return {}
+        m = mood()
+        return {**m.palette(), "shape": m.shape}
 
     # ── loop ─────────────────────────────────────────────────────────────────
 
@@ -173,6 +182,7 @@ class GuardianModule:
                 kind=kind, app=app, mode=mode, vibe=self._vibe(),
                 entry=pick_entry(list(self.state.selected_books), self.passages),
                 unlock_minutes=int(self.state.unlock_minutes),
+                look=self._look(),
             )
             self.active = session
         log.info("Guardian: %s for %s (mode %s).", kind, app or "-", mode)

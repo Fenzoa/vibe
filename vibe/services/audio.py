@@ -40,16 +40,6 @@ ASSET_DIR  = config.ASSET_DIR / "audio"
 MUSIC_DIR  = ASSET_DIR / "music"
 AMBIENT_DIR = ASSET_DIR / "ambient"
 
-VIBE_ORDER = ("Focus", "Chill", "Happy", "Stress", "Sleep")
-
-VIBE_WAVE: dict[str, str] = {
-    "Focus":  "alpha",
-    "Chill":  "theta",
-    "Happy":  "beta",
-    "Stress": "theta",
-    "Sleep":  "delta",
-}
-
 SUPPORTED_EXTS = {".mp3", ".wav", ".ogg", ".flac"}
 
 # Peak level of the generated tone. Loudness is set only by the channel
@@ -57,9 +47,10 @@ SUPPORTED_EXTS = {".mp3", ".wav", ".ogg", ".flac"}
 BINAURAL_LEVEL = 0.5
 
 
-def ambient_for(vibe: str, folder: Optional[Path] = None) -> Optional[Path]:
+def ambient_for(vibe: str, folder: Optional[Path] = None, index: int = 0) -> Optional[Path]:
     """Ambient track for a mood: assets/audio/ambient/<mood>.* if present,
-    otherwise one of the shared tracks, chosen the same way every time."""
+    otherwise one of the shared tracks, picked by the mood's place in the list
+    so it is the same every time."""
     folder = folder or AMBIENT_DIR
     if not folder.is_dir():
         return None
@@ -69,8 +60,7 @@ def ambient_for(vibe: str, folder: Optional[Path] = None) -> Optional[Path]:
             return f
     if not files:
         return None
-    idx = VIBE_ORDER.index(vibe) if vibe in VIBE_ORDER else 0
-    return files[idx % len(files)]
+    return files[index % len(files)]
 
 
 # ── Mixer init ────────────────────────────────────────────────────────────────
@@ -178,23 +168,35 @@ def spotify_owns_music(state, vibe: str) -> bool:
 
 # ── Playlist ──────────────────────────────────────────────────────────────────
 
+def music_folders(slug: str) -> list[Path]:
+    """Bundled songs first, then the user's own folder for the mood."""
+    return [MUSIC_DIR / slug, user_music_dir() / slug]
+
+
+def user_music_dir() -> Path:
+    """The user's own music: ~/.local/share/vibe/music/<mood slug>/"""
+    return config.DATA_DIR / "music"
+
+
 class Playlist:
-    def __init__(self, vibe: str) -> None:
+    def __init__(self, vibe: str, slug: Optional[str] = None) -> None:
         self.vibe  = vibe
+        self.slug  = slug or vibe.lower()
         self.files: list[Path] = []
         self.queue: list[Path] = []
         self.last:  Optional[Path] = None
         self._scan()
 
     def _scan(self) -> None:
-        folder = MUSIC_DIR / self.vibe.lower()
-        if not folder.exists():
-            log.warning("Music folder missing: %s", folder)
+        for folder in music_folders(self.slug):
+            if folder.is_dir():
+                self.files += [
+                    f for f in sorted(folder.iterdir())
+                    if f.suffix.lower() in SUPPORTED_EXTS
+                ]
+        if not self.files:
+            log.info("No local songs for %s (add some to %s)", self.vibe, user_music_dir() / self.slug)
             return
-        self.files = [
-            f for f in sorted(folder.iterdir())
-            if f.suffix.lower() in SUPPORTED_EXTS
-        ]
         log.info("Playlist %s — %d tracks", self.vibe, len(self.files))
         self._reshuffle()
 
@@ -238,6 +240,7 @@ class SonicModule:
 
         self.mixer_ok      = False
         self.current_vibe: Optional[str] = None
+        self.mood_wave: Optional[str] = None
         self.current_ambient: Optional[Path] = None
         self.ambient_sound:   Optional["pygame.mixer.Sound"] = None
         self.playlist:        Optional[Playlist] = None
@@ -262,8 +265,7 @@ class SonicModule:
         self.binaural_ch = pygame.mixer.Channel(1)
         self.ambient_ch  = pygame.mixer.Channel(2)
 
-        vibe = self._vibe_str()
-        self._apply_vibe(vibe)
+        self._apply_vibe(self.state.current_mood())
         self._start_binaural_thread()
 
         try:
@@ -273,14 +275,11 @@ class SonicModule:
         finally:
             self._shutdown()
 
-    def _vibe_str(self) -> str:
-        v = self.state.current_vibe
-        return v.value if hasattr(v, "value") else str(v)
-
     # ── Tick ──────────────────────────────────────────────────────────────────
 
     def _tick(self) -> None:
-        vibe   = self._vibe_str()
+        mood   = self.state.current_mood()
+        vibe   = mood.name
         muted  = self.state.muted
         mv     = 0.0 if muted else float(self.state.music_volume)
         ambient_on = bool(getattr(self.state, "ambient_enabled", True))
@@ -290,7 +289,12 @@ class SonicModule:
 
         # Vibe change — reload playlist, ambient, default wave
         if vibe != self.current_vibe:
-            self._apply_vibe(vibe)
+            self._apply_vibe(mood)
+        elif mood.wave != self.mood_wave:
+            # the mood's wave was edited in the Moods tab
+            self.mood_wave = mood.wave
+            with self.state.lock:
+                self.state.binaural_wave = mood.wave
 
         # Volume updates
         if self.music_ch    is not None: self.music_ch.set_volume(mv)
@@ -349,26 +353,28 @@ class SonicModule:
 
     # ── Vibe apply ────────────────────────────────────────────────────────────
 
-    def _apply_vibe(self, vibe: str) -> None:
+    def _apply_vibe(self, mood) -> None:
+        vibe = mood.name
         mv = 0.0 if self.state.muted else float(self.state.music_volume)
         av = 0.0 if self.state.muted else float(self.state.ambient_volume)
 
-        self.playlist = Playlist(vibe)
+        self.playlist = Playlist(vibe, mood.slug)
         if (self.playlist.has_tracks and self.music_ch is not None
                 and local_music_allowed(self.state, vibe)):
             self._fadeout_music(ms=800)
             self._play_next_track(mv)
 
-        new_amb = ambient_for(vibe)
+        new_amb = ambient_for(mood.slug, index=self.state.moods.index(vibe))
         if new_amb is None:
             log.warning("No ambient tracks in %s", AMBIENT_DIR)
         elif new_amb != self.current_ambient:
             self._switch_ambient(new_amb, av)
 
         with self.state.lock:
-            self.state.binaural_wave = VIBE_WAVE.get(vibe, "alpha")
+            self.state.binaural_wave = mood.wave
 
         self.current_vibe = vibe
+        self.mood_wave = mood.wave
 
     # ── Music helpers ─────────────────────────────────────────────────────────
 

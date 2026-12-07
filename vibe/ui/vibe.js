@@ -3,24 +3,16 @@
    else is pulled from window.pywebview.api when a part of the screen needs it. */
 
 // ── moods ─────────────────────────────────────────────────────────────────────
-const MOODS = {
-  Focus:  { c: "#5f8bff", p: "#d9e3ff", ink: "#141a33", sub: "#3c4a80", kana: "フォーカス", wave: "alpha",
-            note: "Born 09:00 sharp. Reads the docs first.",
-            wp: "rainylibrary.jpg", wpName: "Rainy Library", theme: "Dark · Purple", k: 4200 },
-  Chill:  { c: "#33c29a", p: "#d3f3e8", ink: "#0b3326", sub: "#1f6b52", kana: "チル", wave: "theta",
-            note: "Melts on warm afternoons. Owns no alarm clock.",
-            wp: "oceanhorizon.jpg", wpName: "Ocean Horizon", theme: "Dark · Blue", k: 5000 },
-  Happy:  { c: "#ff7eb6", p: "#ffdcea", ink: "#3a0f22", sub: "#8a2d58", kana: "ハッピー", wave: "beta",
-            note: "Birthday every Friday. Hums off-key.",
-            wp: "goldenhour.jpg", wpName: "Golden Hour", theme: "Light · Sand", k: 5800 },
-  Stress: { c: "#ff6a3d", p: "#ffdccf", ink: "#3a1000", sub: "#8a3416", kana: "ストレス", wave: "theta",
-            note: "Always boiling. Calms down to theta waves.",
-            wp: "amberember.jpg", wpName: "Amber Ember", theme: "Dark · Red", k: 3200 },
-  Sleep:  { c: "#9a7bff", p: "#e6defd", ink: "#1f1440", sub: "#5040a0", kana: "スリープ", wave: "delta",
-            note: "Night shift. Prefers 2700 K and delta.",
-            wp: "movinggalaxy.jpg", wpName: "Moving Galaxy", theme: "Dark · Teal", k: 2700 },
-};
-const ORDER = Object.keys(MOODS);
+// Built from the mood list Python pushes (see setMoods); the user can add their own.
+let MOODS = {};
+let ORDER = [];
+const THEME = (m) => `${m.dark ? "Dark" : "Light"} · ${m.accent || "your accent"}`;
+function setMoods(list) {
+  MOODS = Object.fromEntries((list || []).map((m) => [m.name, m]));
+  ORDER = (list || []).map((m) => m.name);
+  document.documentElement.style.setProperty("--n", ORDER.length || 5);
+  document.body.classList.toggle("many", ORDER.length >= 6);
+}
 const WAVES = { delta: 2, theta: 6, alpha: 10, beta: 20 };
 const GREEK = { alpha: "α", beta: "β", theta: "θ", delta: "δ" };
 const CATCH = new Set(["flagged", "killed"]);
@@ -42,9 +34,13 @@ const mmss = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
 const NS = "http://www.w3.org/2000/svg";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const shapeOf = (mood) => MOODS[mood]?.shape || "focus";
+function mascotSvg(shape, size, look, extra = "") {
+  const style = look ? `--mf:${look.c};--me:${look.ink};--mg:#fff` : "--mf:url(#dot);--me:#fff;--mg:#000";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 130 130" class="mz mz-${shape}${look ? " live" : ""}" style="${style}" ${extra} aria-hidden="true"><use href="#m-${shape}"/></svg>`;
+}
 function mascot(mood, size, live, extra = "") {
-  const style = live ? `--mf:${MOODS[mood].c};--me:${MOODS[mood].ink};--mg:#fff` : "--mf:url(#dot);--me:#fff;--mg:#000";
-  return `<svg width="${size}" height="${size}" viewBox="0 0 130 130" class="mz mz-${mood}${live ? " live" : ""}" style="${style}" ${extra} aria-hidden="true"><use href="#m-${mood}"/></svg>`;
+  return mascotSvg(shapeOf(mood), size, live && MOODS[mood] ? MOODS[mood] : null, extra);
 }
 function setToggle(el, on) { if (el) el.setAttribute("aria-pressed", on ? "true" : "false"); }
 function pressed(el) { return el.getAttribute("aria-pressed") === "true"; }
@@ -110,22 +106,26 @@ async function refreshData() {
 function applyState(s) {
   const firstRun = S === null;
   const prevMood = S?.currentVibe, prevCount = S?.interceptCount;
-  S = s; mood = MOODS[s.currentVibe] ? s.currentVibe : "Focus";
+  const moodsChanged = changed("moods", s.moods);
+  if (moodsChanged) setMoods(s.moods);
+  S = s; mood = MOODS[s.currentVibe] ? s.currentVibe : ORDER[0];
   elapsed = s.elapsedS ?? elapsed;
   if (firstRun) $("veil").classList.add("off");
-  if (prevMood !== s.currentVibe) setMoodColours();
+  if (prevMood !== s.currentVibe || moodsChanged) setMoodColours();
   if (!firstRun && (prevMood !== s.currentVibe || prevCount !== s.interceptCount)) setTimeout(refreshData, 400);
 
   renderTop(); renderMinis(); renderNowPlaying(); renderMixer(); renderSoundTab();
-  renderGuardSettings(); renderDesk(); renderSetup();
-  if (changed("cat", [mood])) renderCatalogue();
+  renderGuardSettings(); renderDesk(); renderSetup(); renderMoodList();
+  if (changed("cat", [mood, s.moods])) renderCatalogue();
   if (changed("watch", [s.blockedProcesses, s.unlockedUntil])) renderWatch();
   if (changed("books", [s.selectedBooks])) renderShelf();
-  if (changed("tlmood", [mood, s.binauralWave])) drawAllTimelines();
+  if (changed("tlmood", [mood, s.binauralWave, s.moods])) drawAllTimelines();
+  if (moodsChanged && !firstRun) { renderWeek(); renderLogDays(); }
 }
 
 function setMoodColours() {
-  const m = MOODS[mood], r = document.documentElement.style;
+  const m = MOODS[mood]; if (!m) return;
+  const r = document.documentElement.style;
   r.setProperty("--mood", m.c); r.setProperty("--mood-p", m.p);
   r.setProperty("--mood-ink", m.ink); r.setProperty("--mood-sub", m.sub);
 }
@@ -159,6 +159,7 @@ function showTab(name) {
   if (name === "guard" && !shelf) loadShelf();
   if (name === "desk" || name === "setup") loadChanges();
   if (name === "log") refreshLog();
+  if (name === "moods") { if (!meta) loadMeta(); renderMoodList(true); renderEditor(); }
   requestAnimationFrame(() => { drawAllTimelines(); renderWeek(); renderLogDays(); });
 }
 setInterval(() => { if (currentTab === "log") refreshLog(); }, 5000);
@@ -293,7 +294,7 @@ function drawAllTimelines() {
     const g = drawTimeline(big, { left: 16, right, top: 50, bottom: 44, mini: false });
     if (g) {
       const rider = $("rider"), size = 60;
-      rider.innerHTML = `<use href="#m-${mood}"/>`;
+      rider.innerHTML = `<use href="#m-${shapeOf(mood)}"/>`;
       rider.setAttribute("style", `left:${g.X(g.now) - size / 2}px;top:${(g.top + g.bot) / 2 - size / 2}px;--mf:${MOODS[mood].c};--me:${MOODS[mood].ink};--mg:#fff`);
       const scan = $("scan"), sx = Math.max(g.x0, g.X(g.start));
       scan.style.cssText = `left:${sx}px;top:${g.top}px;height:${g.bot - g.top}px;--scan-w:${Math.max(0, g.X(g.now) - sx)}px`;
@@ -322,12 +323,12 @@ function renderTop() {
   $("now-line").textContent = `NOW ${hhmm(Date.now() / 1000)} · ${mood.toUpperCase()} · ${(w || "").toUpperCase()} ${WAVES[w] || ""} HZ`;
 }
 function renderMinis() {
-  const key = [mood, S.binauralWave, S.screenTempK, S.interceptCount];
+  const key = [mood, S.binauralWave, S.screenTempK, S.interceptCount, MOODS[mood]];
   if (!changed("mini", key)) return;
   const m = MOODS[mood];
   document.querySelectorAll("[data-mini]").forEach((box) => {
     box.innerHTML = `<svg class="tl" id="mini-${box.parentElement.id}"></svg>
-      <div class="mini-l">${mascot(mood, 34, true)}<div><div class="mini-n">${mood}</div><div class="sub">${S.binauralWave} ${WAVES[S.binauralWave] || ""} Hz · ${S.screenTempK} K</div></div></div>
+      <div class="mini-l">${mascot(mood, 34, true)}<div><div class="mini-n">${esc(mood)}</div><div class="sub">${S.binauralWave} ${WAVES[S.binauralWave] || ""} Hz · ${S.screenTempK} K</div></div></div>
       <div class="mini-r"><span class="sub">${S.interceptCount} catch${S.interceptCount === 1 ? "" : "es"}</span><span class="mini-t">${clock(elapsed)}</span></div>`;
   });
   void m; drawAllTimelines();
@@ -340,11 +341,11 @@ function renderCatalogue() {
   const order = [...ORDER].sort((a, b) => (mins[b] || 0) - (mins[a] || 0) || ORDER.indexOf(a) - ORDER.indexOf(b));
   $("catalogue").innerHTML = order.map((name, i) => {
     const m = MOODS[name], now = name === mood;
-    return `<button class="c${now ? " now" : ""}" data-mood="${name}" aria-pressed="${now}" aria-label="${name} mood">
-      <div class="rank"><b>No.${i + 1}</b><span>${Math.round(mins[name] || 0)} MIN${i === 0 ? " / WK" : ""}</span></div>
+    return `<button class="c${now ? " now" : ""}" data-mood="${esc(name)}" aria-pressed="${now}" aria-label="${esc(name)} mood">
+      <div class="rank"><b>No.${i + 1}</b><span>${Math.round(mins[name] || 0)}${ORDER.length >= 6 ? "m" : ` MIN${i === 0 ? " / WK" : ""}`}</span></div>
       <div class="art">${mascot(name, 118, now)}</div>
-      <div class="plate"><span class="name">${name}</span><span class="kana">${m.kana} · ${GREEK[m.wave]}</span></div>
-      <div class="note">${m.note}</div>${now ? '<span class="badge">NOW</span>' : ""}</button>`;
+      <div class="plate"><span class="name">${esc(name)}</span><span class="kana">${m.kana ? `${esc(m.kana)} · ` : ""}${GREEK[m.wave]}</span></div>
+      <div class="note">${esc(m.note)}</div>${now ? '<span class="badge">NOW</span>' : ""}</button>`;
   }).join("");
 }
 $("catalogue").addEventListener("click", (e) => {
@@ -442,10 +443,214 @@ function renderWeek() {
     const h = Math.max(2, (r.minutes / max) * (H - 30)), x = 20 + i * (bw + 10), y = H - h;
     el("rect", { x, y, width: bw, height: h, fill: name === mood ? MOODS[name].c : "#fff" }, svg);
     const t = el("text", { x, y: y - 5, fill: "#fff", "font-family": "Red Hat Mono", "font-size": 11 }, svg);
-    t.textContent = name.slice(0, 3).toUpperCase();
+    t.textContent = name.slice(0, ORDER.length > 6 ? 2 : 3).toUpperCase();
   });
 }
 new ResizeObserver(() => { renderWeek(); renderLogDays(); }).observe($("wk-chart"));
+
+// ── moods tab (editor) ────────────────────────────────────────────────────────
+// The form edits a draft; nothing changes until Save. State pushes never touch
+// the draft, so typing is never interrupted.
+const SWATCHES = ["#5f8bff", "#33c29a", "#ff7eb6", "#ff6a3d", "#9a7bff", "#2ec5e8", "#7ad151", "#e05cff", "#ff8f6b", "#4fd1c5", "#c7a6ff", "#f2f2f2"];
+const SHAPE_NAME = { focus: "Round", chill: "Puddle", happy: "Star", stress: "Kettle", sleep: "Moon" };
+const EDITABLE = ["name", "colour", "shape", "kana", "note", "wave", "wallpaper", "accent", "dark", "warmth"];
+let meta = null;        // list_moods(): limits and choices
+let edit = null;        // { original: name or "" for a new mood, base: saved values, draft }
+let delArmed = 0;
+const wpUrls = {};      // wallpaper path -> file:// url for thumbnails
+
+function hls2hex(h, l, s) {
+  const f = (n) => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return "#" + [f(0), f(8), f(4)].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
+}
+function hexHls(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, l, 0];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, l, s];
+}
+// same rule as moods.derive_palette, for the live preview
+function derive(hex) {
+  let [h, , s] = hexHls(hex); if (s > 0.05) s = Math.max(s, 0.35);
+  return { c: hex, p: hls2hex(h, 0.92, Math.min(1, s)), ink: hls2hex(h, 0.13, Math.min(0.6, s)), sub: hls2hex(h, 0.36, Math.min(0.45, s)) };
+}
+function isYellow(hex) { const [h, l, s] = hexHls(hex); return h * 360 >= 42 && h * 360 <= 68 && s > 0.45 && l > 0.3 && l < 0.85; }
+function draftLook() {
+  const d = edit.draft, b = edit.base;
+  return d.colour === b.colour && b.p ? { c: b.c, p: b.p, ink: b.ink, sub: b.sub } : derive(d.colour);
+}
+const pick = (m) => Object.fromEntries(EDITABLE.map((k) => [k, m[k] ?? (k === "accent" ? null : "")]));
+const dirty = () => edit && (!edit.original || JSON.stringify(pick(edit.draft)) !== JSON.stringify(pick(edit.base)));
+
+async function loadMeta() {
+  const r = await api("list_moods");
+  if (r?.ok) { meta = r; for (const w of r.wallpapers) wpUrls[w.file] = w.url; renderMoodList(true); renderEditor(); }
+}
+function selectMood(name) {
+  const m = MOODS[name]; if (!m) return;
+  edit = { original: name, base: { ...m }, draft: { ...m } };
+  delArmed = 0; renderMoodList(true); renderEditor();
+}
+function newMood() {
+  if (!meta || ORDER.length >= meta.max) return;
+  const src = MOODS[mood];
+  let name = "New mood", n = 2;
+  while (ORDER.some((o) => o.toLowerCase() === name.toLowerCase())) name = `New mood ${n++}`;
+  const draft = { ...src, name, kana: "", note: "", preset: null };
+  edit = { original: "", base: { ...src, name: "" }, draft };
+  delArmed = 0; renderMoodList(true); renderEditor();
+  $("m-name").focus(); $("m-name").select();
+}
+
+function renderMoodList(force = false) {
+  if (!S || !ORDER.length) return;
+  if (!edit || (edit.original && !MOODS[edit.original])) { if (MOODS[mood]) { edit = null; selectMood(mood); } return; }
+  if (!force && !changed("mlist", [S.moods, mood])) return;
+  // a saved mood that changed elsewhere (and isn't being edited) follows the new values
+  if (edit.original && !dirty() && JSON.stringify(MOODS[edit.original]) !== JSON.stringify(edit.base)) {
+    edit.base = { ...MOODS[edit.original] }; edit.draft = { ...edit.base }; renderEditor();
+  }
+  const max = meta?.max ?? 8;
+  $("m-count").textContent = `${ORDER.length} / ${max}`;
+  const locked = dirty();
+  const rows = ORDER.map((name, i) => {
+    const sel = edit.original === name, now = name === mood;
+    return `<button type="button" class="mrow${sel ? " sel" : ""}${now ? " now" : ""}" data-medit="${esc(name)}" aria-pressed="${sel}"${locked && !sel ? " disabled" : ""}>
+      <span class="bn">No.${i + 1}</span>${mascot(name, 30, now)}<b>${esc(name)}</b>${now ? '<span class="tag">NOW</span>' : ""}</button>`;
+  });
+  if (!edit.original) rows.push(`<button type="button" class="mrow sel" aria-pressed="true"><span class="bn">No.${ORDER.length + 1}</span>${mascotSvg(edit.draft.shape, 30, null)}<b>${esc(edit.draft.name || "New mood")}</b><span class="tag">NEW</span></button>`);
+  $("m-list").innerHTML = rows.join("");
+  $("m-new").disabled = !meta || ORDER.length >= max || locked;
+  $("m-side-note").textContent = locked ? "Save or undo your changes to pick another mood."
+    : ORDER.length >= max ? `That's the most Vibe holds (${max}). Delete one to add another.` : "A new mood starts as a copy of the current one.";
+}
+$("m-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-medit]"); if (!b || b.disabled || b.dataset.medit === edit?.original) return;
+  selectMood(b.dataset.medit);
+});
+$("m-new").addEventListener("click", newMood);
+
+function renderEditor() {
+  if (!edit) return;
+  const d = edit.draft, look = draftLook(), isNew = !edit.original;
+  $("m-title").textContent = isNew ? "NEW MOOD" : `No.${ORDER.indexOf(edit.original) + 1} · ${edit.original.toUpperCase()}`;
+  for (const [id, k] of [["m-name", "name"], ["m-kana", "kana"], ["m-note", "note"]]) if (document.activeElement !== $(id)) $(id).value = d[k] || "";
+  // the specimen card: this mood in its own colours, like its catalogue card
+  const spec = $("m-spec");
+  spec.style.cssText = `--mood:${look.c};--mood-p:${look.p};--mood-ink:${look.ink};--mood-sub:${look.sub}`;
+  spec.innerHTML = `<div class="art">${mascotSvg(d.shape, 84, look)}</div><div><div class="plate"><span class="name">${esc(d.name || "—")}</span><span class="kana">${d.kana ? `${esc(d.kana)} · ` : ""}${GREEK[d.wave]}</span></div><div class="note">${esc(d.note || " ")}</div></div>`;
+  $("m-shapes").innerHTML = (meta?.shapes || Object.keys(SHAPE_NAME)).map((sh) => `<button type="button" class="shp" data-shape="${sh}" aria-pressed="${sh === d.shape}" aria-label="${SHAPE_NAME[sh]}">${mascotSvg(sh, 40, sh === d.shape ? look : null)}<span>${SHAPE_NAME[sh].toUpperCase()}</span></button>`).join("");
+  const sw = SWATCHES.includes(d.colour) ? SWATCHES : [...SWATCHES.slice(0, -1), d.colour];
+  $("m-swatches").innerHTML = sw.map((c) => `<button type="button" class="sw" data-colour="${c}" style="--sw:${c}" aria-pressed="${c === d.colour}" aria-label="${c}"></button>`).join("")
+    + `<label class="sw custom" title="Any colour"><input type="color" id="m-colour" value="${d.colour}" aria-label="Custom colour"><span>+</span></label>`;
+  $("m-hex").textContent = d.colour.toUpperCase();
+  const yellow = isYellow(d.colour);
+  $("m-colour-note").textContent = yellow ? "That reads as yellow, which belongs to the Guardian. Pick another." : "Yellow is kept for the Guardian.";
+  $("m-colour-note").classList.toggle("warn-t", yellow);
+  renderMoodWallpapers();
+  setToggle($("m-dark"), d.dark);
+  $("m-accent").innerHTML = [`<option value="">Keep yours</option>`].concat((meta?.accents || []).map((a) => `<option${a === d.accent ? " selected" : ""}>${a}</option>`)).join("");
+  $("m-theme-l").textContent = `${d.theme_family} ${THEME(d)}`.toUpperCase();
+  if (document.activeElement !== $("m-warm")) $("m-warm").value = d.warmth;
+  $("m-warm-o").textContent = d.warmth >= 6500 ? "no tint" : `${d.warmth} K`;
+  $("m-waves").innerHTML = Object.entries(WAVES).map(([w, f]) => {
+    let p = ""; for (let i = 0; i <= 40; i++) p += `${i ? "L" : "M"}${i * 2} ${(9 + 6 * Math.sin(i * f / 40 * 2)).toFixed(1)}`;
+    return `<button type="button" class="seg" data-mwave="${w}" aria-pressed="${w === d.wave}"><svg width="60" height="18"><path d="${p}" stroke="currentColor" fill="none" stroke-width="1.2"/></svg><b>${w.toUpperCase()}</b><span>${f} Hz</span></button>`;
+  }).join("");
+  const slug = (d.name || "mood").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "mood";
+  $("m-music").innerHTML = `Your own songs for this mood go in <b>~/.local/share/vibe/music/${esc(slug)}/</b>`;
+  // actions
+  const isDirty = dirty();
+  $("m-dirty").textContent = isNew ? "NOT SAVED YET" : isDirty ? "UNSAVED CHANGES" : "SAVED";
+  $("m-dirty").classList.toggle("on", isNew || isDirty);
+  $("m-save").textContent = isNew ? "Add mood" : "Save";
+  $("m-save").disabled = !isDirty || !d.name.trim() || yellow;
+  $("m-revert").textContent = isNew ? "Cancel" : "Undo changes";
+  $("m-revert").disabled = !isDirty && !isNew;
+  $("m-use").disabled = isNew || edit.original === mood;
+  $("m-reset").hidden = isNew || !d.preset;
+  $("m-reset").textContent = d.preset ? `Reset to ${d.preset} preset` : "";
+  $("m-del").disabled = isNew || ORDER.length <= 1;
+  $("m-del").textContent = delArmed ? "Click again to delete" : "Delete";
+}
+function renderMoodWallpapers() {
+  const d = edit.draft;
+  const opts = (meta?.wallpapers || []).map((w) => ({ v: w.file, name: w.name, url: w.url }));
+  const own = new Set([d.wallpaper, ...Object.values(MOODS).map((m) => m.wallpaper)].filter((w) => w && w.startsWith("/")));
+  for (const m of Object.values(MOODS)) if (m.wallpaper && m.wpUrl) wpUrls[m.wallpaper] = m.wpUrl;
+  for (const w of own) opts.push({ v: w, name: w.split("/").pop().replace(/\.[a-z]+$/i, ""), url: wpUrls[w] || "" });
+  opts.push({ v: "", name: "Leave as is", url: "" });
+  $("m-wps").innerHTML = opts.map((o) => `<button type="button" class="mwp" data-wp="${esc(o.v)}" aria-pressed="${o.v === (d.wallpaper || "")}" title="${esc(o.name)}"><span class="ph${o.url ? "" : " none"}"${o.url ? ` style="background-image:url('${esc(o.url)}')"` : ""}></span><span class="wn">${esc(o.name)}</span></button>`).join("");
+}
+function setDraft(k, v) { edit.draft[k] = v; delArmed = 0; renderEditor(); renderMoodList(true); }
+
+$("m-form").addEventListener("input", (e) => {
+  const t = e.target; if (!edit) return;
+  if (t.id === "m-name") { edit.draft.name = t.value; renderEditor(); renderMoodList(true); }
+  if (t.id === "m-kana") { edit.draft.kana = t.value; renderEditor(); renderMoodList(true); }
+  if (t.id === "m-note") { edit.draft.note = t.value; renderEditor(); renderMoodList(true); }
+  if (t.id === "m-warm") { edit.draft.warmth = Number(t.value); renderEditor(); renderMoodList(true); }
+  if (t.id === "m-colour") setDraft("colour", t.value.toLowerCase());
+});
+$("m-form").addEventListener("change", (e) => { if (e.target.id === "m-accent") setDraft("accent", e.target.value || null); });
+$("m-form").addEventListener("click", (e) => {
+  if (!edit) return;
+  const sh = e.target.closest("[data-shape]"); if (sh) return setDraft("shape", sh.dataset.shape);
+  const sw = e.target.closest("[data-colour]"); if (sw) return setDraft("colour", sw.dataset.colour);
+  const wv = e.target.closest("[data-mwave]"); if (wv) return setDraft("wave", wv.dataset.mwave);
+  const wp = e.target.closest("[data-wp]"); if (wp) return setDraft("wallpaper", wp.dataset.wp);
+});
+$("m-dark").addEventListener("click", () => edit && setDraft("dark", !edit.draft.dark));
+$("m-pick").addEventListener("click", async () => {
+  const r = await api("pick_wallpaper");
+  if (r?.ok && r.wallpaper) { wpUrls[r.wallpaper] = r.url; setDraft("wallpaper", r.wallpaper); }
+});
+$("m-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!edit || $("m-save").disabled) return;
+  const d = edit.draft, data = pick(d);
+  data.name = d.name.trim();
+  if (!edit.original) {
+    data.preset = null;
+    // a copy keeps the hand-tuned palette only while it keeps the colour
+    if (d.colour === MOODS[mood]?.colour) Object.assign(data, { pale: d.pale, ink: d.ink, sub: d.sub });
+  }
+  const r = await api("save_mood", data, edit.original);
+  if (!r?.ok) return;
+  toast(edit.original ? `${r.mood.name} saved` : `${r.mood.name} added`);
+  edit = { original: r.mood.name, base: { ...r.mood }, draft: { ...r.mood } };
+  const s = await api("get_state"); if (s) applyState(s);
+  renderMoodList(true); renderEditor();
+});
+$("m-revert").addEventListener("click", () => {
+  if (!edit) return;
+  if (!edit.original) { edit = null; selectMood(mood); return; }
+  edit.draft = { ...edit.base }; renderEditor(); renderMoodList(true);
+});
+$("m-use").addEventListener("click", () => { if (edit?.original) api("set_vibe", edit.original); });
+$("m-reset").addEventListener("click", async () => {
+  if (!edit?.original) return;
+  const r = await api("reset_mood", edit.original);
+  if (!r?.ok) return;
+  edit = { original: r.mood.name, base: { ...r.mood }, draft: { ...r.mood } };
+  toast(`${r.mood.name} is back to the ${r.mood.preset} preset`);
+  const s = await api("get_state"); if (s) applyState(s);
+  renderEditor();
+});
+$("m-del").addEventListener("click", async () => {
+  if (!edit?.original) return;
+  if (!delArmed) { delArmed = setTimeout(() => { delArmed = 0; renderEditor(); }, 3000); renderEditor(); return; }
+  clearTimeout(delArmed); delArmed = 0;
+  const name = edit.original;
+  const r = await api("delete_mood", name);
+  if (!r?.ok) return;
+  toast(`${name} deleted. Its history stays in the database.`);
+  edit = null;
+  const s = await api("get_state"); if (s) applyState(s);
+  selectMood(mood);
+});
 
 // ── sound tab ─────────────────────────────────────────────────────────────────
 function renderSoundTab() {
@@ -494,7 +699,7 @@ function tickProgress() {
 function renderPlaylists() {
   const sp = S.spotify || {};
   const maps = sp.moodPlaylists || {};
-  if (!changed("pl", [maps, playlists?.length, S.localMusic, mood, !!sp.user])) return;
+  if (!changed("pl", [maps, playlists?.length, S.localMusic, mood, !!sp.user, ORDER])) return;
   const none = S.localMusic ? "Local music" : "None, stays silent";
   $("s-playlists").innerHTML = ORDER.map((name) => {
     const cur = maps[name];
@@ -502,8 +707,8 @@ function renderPlaylists() {
       .concat((playlists || []).map((p) => `<option value="${esc(p.uri)}"${cur?.uri === p.uri ? " selected" : ""}>${esc(p.name)}${p.count != null ? ` · ${p.count}` : ""}</option>`));
     if (cur && !(playlists || []).some((p) => p.uri === cur.uri)) opts.push(`<option value="${esc(cur.uri)}" selected>${esc(cur.name)}</option>`);
     const src = cur ? "SPOTIFY" : S.localMusic ? "LOCAL" : "SILENT";
-    return `<div class="prow${name === mood ? " now" : ""}">${mascot(name, 30, name === mood)}<span class="pm">${name}</span>
-      <select class="sel" data-pl="${name}" aria-label="Playlist for ${name}"${sp.user ? "" : " disabled"}>${opts.join("")}</select>
+    return `<div class="prow${name === mood ? " now" : ""}">${mascot(name, 30, name === mood)}<span class="pm">${esc(name)}</span>
+      <select class="sel" data-pl="${esc(name)}" aria-label="Playlist for ${esc(name)}"${sp.user ? "" : " disabled"}>${opts.join("")}</select>
       <span class="src${cur ? " on" : ""}">${src}</span></div>`;
   }).join("");
 }
@@ -609,11 +814,12 @@ $("g-shelf").addEventListener("click", (e) => {
 
 // ── desk tab ──────────────────────────────────────────────────────────────────
 function renderDesk() {
-  if (changed("wps", [mood])) {
+  if (changed("wps", [mood, S.moods])) {
     $("d-wps").innerHTML = ORDER.map((name) => {
       const m = MOODS[name], now = name === mood;
-      return `<button class="wp${now ? " now" : ""}" data-mood="${name}" aria-pressed="${now}"><div class="ph" style="background-image:url('../../assets/wallpapers/${m.wp}')"></div>
-        <div class="wpm">${mascot(name, 22, now)}<b>${name}</b><span>${m.wpName}</span></div><div class="sub">Mint-Y ${m.theme} · ${m.k} K</div></button>`;
+      const ph = m.wpUrl ? ` style="background-image:url('${esc(m.wpUrl)}')"` : "";
+      return `<button class="wp${now ? " now" : ""}" data-mood="${esc(name)}" aria-pressed="${now}"><div class="ph${m.wpUrl ? "" : " none"}"${ph}></div>
+        <div class="wpm">${mascot(name, 22, now)}<b>${esc(name)}</b><span>${esc(m.wpName)}</span></div><div class="sub">${m.theme_family} ${THEME(m)} · ${m.warmth >= 6500 ? "no tint" : `${m.warmth} K`}</div></button>`;
     }).join("");
   }
   const t = $("d-temp");
@@ -692,7 +898,7 @@ function renderLogDays() {
   });
   const c = history.counts || {};
   $("l-counts").textContent = `CAUGHT ${(c.flagged || 0) + (c.killed || 0)} · CLOSED ${c.closed || 0} · UNLOCKED ${c.unlocked || 0}`;
-  $("l-rank").innerHTML = (history.ranking || []).map((r, i) => `<button class="rk${r.vibe === mood ? " now" : ""}" data-mood="${r.vibe}"><span class="bn">No.${i + 1}</span>${mascot(r.vibe, 26, r.vibe === mood)}<b>${r.vibe}</b><span class="sub">${r.minutes} min</span></button>`).join("");
+  $("l-rank").innerHTML = (history.ranking || []).map((r, i) => `<button class="rk${r.vibe === mood ? " now" : ""}" data-mood="${esc(r.vibe)}"><span class="bn">No.${i + 1}</span>${mascot(r.vibe, 26, r.vibe === mood)}<b>${esc(r.vibe)}</b><span class="sub">${r.minutes} min</span></button>`).join("");
 }
 $("l-rank").addEventListener("click", (e) => { const b = e.target.closest("[data-mood]"); if (b && b.dataset.mood !== mood) api("set_vibe", b.dataset.mood); });
 

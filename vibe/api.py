@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import threading
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from . import config
-from .state import BINAURAL_WAVES, GUARDIAN_MODES, Vibe
+from . import config, moods
+from .moods import Mood, MoodError
+from .state import BINAURAL_WAVES, GUARDIAN_MODES
 
 if TYPE_CHECKING:
     import webview
@@ -16,6 +19,22 @@ if TYPE_CHECKING:
 log = logging.getLogger("vibe.api")
 
 PUSH_INTERVAL_S = 0.8
+WALLPAPER_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
+WALLPAPER_MAX_BYTES = 40 * 1024 * 1024
+
+
+def mood_js(m: Mood) -> dict[str, Any]:
+    """A mood as the dashboard uses it: saved fields plus palette and wallpaper preview."""
+    wp = m.wallpaper_path()
+    if m.wallpaper:
+        wp_name = moods.WALLPAPER_NAMES.get(m.wallpaper) or Path(m.wallpaper).stem.replace("-", " ").replace("_", " ").title()
+    else:
+        wp_name = "Unchanged"
+    return {
+        **m.to_dict(), **m.palette(), "slug": m.slug,
+        "wpUrl": wp.as_uri() if wp is not None and wp.exists() else "",
+        "wpName": wp_name,
+    }
 
 
 class VibeAPI:
@@ -68,9 +87,9 @@ class VibeAPI:
         elapsed = int(time.time() - s.session_start)
         h, rem = divmod(elapsed, 3600)
         m, sec = divmod(rem, 60)
-        vibe_val = s.current_vibe.value if hasattr(s.current_vibe, "value") else str(s.current_vibe)
         return {
-            "currentVibe": vibe_val,
+            "currentVibe": s.current_vibe,
+            "moods": [mood_js(m) for m in s.moods.all()],
             "currentTrack": s.current_track,
             "running": s.running,
             "muted": s.muted,
@@ -122,14 +141,118 @@ class VibeAPI:
     # ── mood + mute ──────────────────────────────────────────────────────────
 
     def set_vibe(self, vibe: str) -> dict[str, Any]:
-        try:
-            value = Vibe(vibe)
-        except ValueError:
-            return {"ok": False, "error": f"Unknown vibe '{vibe}'"}
+        if not isinstance(vibe, str) or not self._state.moods.has(vibe):
+            return {"ok": False, "error": f"Unknown mood '{vibe}'"}
         with self._state.lock:
-            self._state.current_vibe = value
+            self._state.current_vibe = vibe
         log.info("API vibe -> %s", vibe)
         return {**self._changed(), "vibe": vibe}
+
+    # ── mood editor ──────────────────────────────────────────────────────────
+
+    def list_moods(self) -> dict[str, Any]:
+        return {
+            "ok": True, "moods": [mood_js(m) for m in self._state.moods.all()],
+            "max": moods.MAX_MOODS, "shapes": list(moods.SHAPES), "waves": list(moods.WAVES),
+            "accents": list(moods.ACCENTS), "themeFamilies": list(moods.THEME_FAMILIES),
+            "wallpapers": [{"file": f, "name": n, "url": (moods.WALLPAPER_DIR / f).as_uri()}
+                           for f, n in moods.WALLPAPER_NAMES.items()],
+            "presets": list(moods.BUILTINS),
+        }
+
+    def save_mood(self, data: dict[str, Any], original: str = "") -> dict[str, Any]:
+        """Add a mood, or update `original` (which may rename it)."""
+        st = self._state
+        try:
+            if original:
+                with st.lock:
+                    mood = st.moods.update(original, data)
+                    if mood.name != original:
+                        if st.current_vibe == original:
+                            st.current_vibe = mood.name
+                        if original in st.mood_playlists:
+                            st.mood_playlists[mood.name] = st.mood_playlists.pop(original)
+                if mood.name != original:
+                    self._rename_history(original, mood.name)
+                    log.info("Mood %s renamed to %s", original, mood.name)
+                else:
+                    log.info("Mood %s saved", mood.name)
+            else:
+                with st.lock:
+                    mood = st.moods.add(data)
+                log.info("Mood %s added", mood.name)
+        except MoodError as e:
+            return {"ok": False, "error": str(e)}
+        return {**self._changed(), "mood": mood_js(mood)}
+
+    def _rename_history(self, old: str, new: str) -> None:
+        try:
+            db = self._db()
+            try:
+                db.rename_vibe(old, new)
+            finally:
+                db.close()
+        except Exception as e:
+            log.warning("Could not move history from %s to %s: %s", old, new, e)
+
+    def delete_mood(self, name: str) -> dict[str, Any]:
+        st = self._state
+        try:
+            with st.lock:
+                names = st.moods.names()
+                if name in names and st.current_vibe == name and len(names) > 1:
+                    i = names.index(name)
+                    st.current_vibe = names[i + 1] if i + 1 < len(names) else names[i - 1]
+                st.moods.remove(name)
+                st.mood_playlists.pop(name, None)
+        except MoodError as e:
+            return {"ok": False, "error": str(e)}
+        log.info("Mood %s deleted", name)
+        return {**self._changed(), "current": st.current_vibe}
+
+    def reset_mood(self, name: str) -> dict[str, Any]:
+        try:
+            with self._state.lock:
+                mood = self._state.moods.reset(name)
+        except MoodError as e:
+            return {"ok": False, "error": str(e)}
+        log.info("Mood %s reset to its preset", name)
+        return {**self._changed(), "mood": mood_js(mood)}
+
+    def pick_wallpaper(self) -> dict[str, Any]:
+        """Ask for an image and copy it into Vibe's own folder, so the mood
+        keeps working if the original is moved."""
+        if self._window is None:
+            return {"ok": False, "error": "No window"}
+        import webview
+
+        picked = self._window.create_file_dialog(
+            webview.FileDialog.OPEN,
+            file_types=("Images (*.jpg;*.jpeg;*.png;*.webp)",),
+        )
+        if not picked:
+            return {"ok": True, "cancelled": True}
+        return self._import_wallpaper(Path(picked[0]))
+
+    def _import_wallpaper(self, src: Path) -> dict[str, Any]:
+        if src.suffix.lower() not in WALLPAPER_TYPES:
+            return {"ok": False, "error": "Pick a JPG, PNG or WebP image"}
+        try:
+            if src.stat().st_size > WALLPAPER_MAX_BYTES:
+                return {"ok": False, "error": "That image is over 40 MB"}
+            folder = config.DATA_DIR / "wallpapers"
+            folder.mkdir(parents=True, exist_ok=True)
+            dest = folder / src.name
+            n = 1
+            while dest.exists() and dest.read_bytes() != src.read_bytes():
+                dest = folder / f"{src.stem}-{n}{src.suffix}"
+                n += 1
+            if not dest.exists():
+                shutil.copyfile(src, dest)
+        except OSError as e:
+            return {"ok": False, "error": f"Could not copy the image: {e}"}
+        return {"ok": True, "wallpaper": str(dest), "url": dest.as_uri(),
+                "name": dest.stem.replace("-", " ").replace("_", " ").title()}
 
     def reapply_vibe(self) -> dict[str, Any]:
         """Re-send every desktop setting for the current mood."""
@@ -215,10 +338,9 @@ class VibeAPI:
             return {"ok": False, "error": str(e), "playlists": []}
 
     def set_mood_playlist(self, vibe: str, uri: str = "", name: str = "") -> dict[str, Any]:
-        try:
-            mood = Vibe(vibe).value
-        except ValueError:
-            return {"ok": False, "error": f"Unknown vibe '{vibe}'"}
+        if not isinstance(vibe, str) or not self._state.moods.has(vibe):
+            return {"ok": False, "error": f"Unknown mood '{vibe}'"}
+        mood = vibe
         with self._state.lock:
             if uri:
                 if not uri.startswith("spotify:"):
@@ -432,10 +554,13 @@ class VibeAPI:
         except Exception as e:
             return {"ok": False, "error": str(e), "days": [], "ranking": [], "counts": {}, "today": []}
         by_day: dict[str, dict[str, float]] = {}
-        totals: dict[str, float] = {v.value: 0.0 for v in Vibe}
+        # deleted moods keep their history in the database but leave the charts
+        totals: dict[str, float] = {name: 0.0 for name in self._state.moods.names()}
         for r in daily:
+            if r["vibe"] not in totals:
+                continue
             by_day.setdefault(r["date"], {})[r["vibe"]] = r["minutes"]
-            totals[r["vibe"]] = totals.get(r["vibe"], 0.0) + r["minutes"]
+            totals[r["vibe"]] += r["minutes"]
         out_days = []
         for i in range(int(days)):
             t = time.localtime(since + i * 86_400 + 3600)

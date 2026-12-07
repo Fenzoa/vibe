@@ -35,9 +35,9 @@ def test_switching_local_music_off_stops_it():
     import time
 
     from vibe.services.audio import SonicModule
-    from vibe.state import AppState, Vibe
+    from vibe.state import AppState
 
-    s = AppState(current_vibe=Vibe.CHILL)
+    s = AppState(current_vibe="Chill")
     s.spotify_status = "not set up"
     m = SonicModule(s)
     t = threading.Thread(target=m.run, daemon=True)

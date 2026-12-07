@@ -185,6 +185,23 @@ Each phase ends in a runnable state and a commit on `linux-port`.
 
 Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase 5 two to three sessions with review rounds, phase 6 one session.
 
+### Phase 7: use the Linux desktop to the fullest
+
+| Stage | Contents | Status |
+|---|---|---|
+| 0 | DESIGN.md | done |
+| 1 | Moods as data: `vibe/moods.py` registry, custom moods (up to 8), Moods editor tab, user music and wallpaper folders | done |
+| 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | not started |
+| 3 | Hook scripts on mood change | not started |
+| 4 | D-Bus service, global shortcuts, panel icon, notifications | not started |
+| 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
+| 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
+
+Stage 1 notes:
+- The mood record already holds the fields later stages use (icon/cursor theme, brightness, tidy, silence, watch lists). They stay `None` ("don't touch") and the editor shows them only once they do something.
+- `watch_apps` is `None` for every mood, meaning "the shared watch list". Stage 6 fills it per mood; nothing is copied before then.
+- Spotify playlists stay in `mood_playlists` (keyed by mood name). Renaming or deleting a mood moves or drops its entry, and renaming also moves its history in `analytics.db`.
+
 ## 8. Testing
 
 - **Unit tests** (pytest): analytics accounting, unlock grants, oath matching, process matching, config load/save, restore-file logic, binaural seam.

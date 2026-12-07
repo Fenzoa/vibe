@@ -155,6 +155,8 @@ Each mood has four values: **strong** (the mascot, wave and NOW badge), **pale**
 
 JavaScript writes the current mood into `--mood`, `--mood-p`, `--mood-ink` and `--mood-sub`. CSS never names a mood colour directly.
 
+Moods the user makes pick a strong colour (a swatch or any hex) and get pale, ink and sub derived from its hue (`moods.derive_palette`, mirrored in `vibe.js` for the live preview): lightness 0.92, 0.13 and 0.36. The built-ins keep their hand-tuned values until their colour is changed. A colour that reads as yellow (hue 42 to 68°, saturated) is refused, in the editor and in Python.
+
 ### Reserved
 
 - **Guardian Yellow** (#ffd23f, ink #3d2f00): catches, the Guardian ticket, the selected Guardian mode, the lamp on a watched app, warning log rows and the tab dot. Happy is pink, not yellow, so that yellow never means anything else.
@@ -217,7 +219,9 @@ Everything is flat. There are no shadows, blurs or glows anywhere. Depth comes f
 - **Warmth range (`input.kel`):** a framed range with tick marks and a tall white thumb.
 - **Buttons:** primary is white with black text (hover: mood pale). Ghost is black with a white frame. Danger is Alarm Orange.
 - **Icon button (`.ib`):** a 36×30 square holding an SVG from the sprite (`#i-prev`, `#i-play`, `#i-pause`, `#i-next`, `#i-plus`, `#i-x`).
-- **Catalogue card (`.c`):** rank "No.n" and minutes this week, the mascot, a name plate with kana and wave letter, and a note. The current card is mood pale with the NOW badge.
+- **Catalogue card (`.c`):** rank "No.n" and minutes this week, the mascot, a name plate with kana and wave letter, and a note. The current card is mood pale with the NOW badge. The grid has one column per mood (`--n`, up to 8). From six moods on (`body.many`) the note and the NOW badge are dropped and minutes shorten to `870m`; the pale card alone marks the current mood.
+- **Mascot shapes:** five drawings, `#m-focus` (round, glasses), `#m-chill` (puddle), `#m-happy` (star), `#m-stress` (kettle) and `#m-sleep` (moon), each with its own idle loop (`.mz-<shape>`). A mood names its shape; two moods may share one.
+- **Mood editor (Moods tab):** a list of `.mrow` rows (No., mascot, name, NOW tag) beside a two-pane form and an action bar (`.mact`). The form opens with a **specimen card** (`.spec`): the mood being edited, in its own colours, laid out like its catalogue card. This is the one place a mood other than the current one shows colour, because it is a preview. Below it: labelled fields (`.fld`), the shape picker (`.shp`, a segmented row of mascots), colour swatches (`.sw`, 26px squares, the chosen one ringed white), wallpaper thumbnails (`.mwp`, dithered until chosen, like the Desk cards) and the same toggle, select, warmth range and wave segments used elsewhere. Unsaved edits lock the list (rows go to 35% opacity) rather than asking in a dialog. Delete asks for a second click within 3 s.
 - **Rows:** `.row` (time / app / action), `.wrow` (watch list with lamp, count, state, remove), `.drow` (setting / before / now), `.prow` (mood / playlist / source), `.ll` (log line). New or warning rows fill with yellow; errors with orange.
 - **Mini band (`[data-mini]`):** mascot, mood name and wave, a mini timeline, catches and the timer. It repeats at the top of every tab except Session.
 - **Session field:** one white bar per minute, its width set by time at the keyboard. Catches are white markers with "HH:MM APP" labels, and the newest unseen catch is yellow and blinking. Under the bars runs a line in each minute's mood colour. The live mascot rides the binaural wave into the future.
