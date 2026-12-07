@@ -160,6 +160,20 @@ class VibeAPI:
             "presets": list(moods.BUILTINS),
         }
 
+    def list_desktop_options(self) -> dict[str, Any]:
+        """Installed icon and cursor themes, for the mood editor."""
+        from .platform.cinnamon import installed_themes
+
+        try:
+            found = installed_themes()
+        except Exception as e:
+            log.warning("Listing themes failed: %s", e)
+            found = {"icons": [], "cursors": []}
+        return {"ok": True, **found, "backlight": self._has_backlight()}
+
+    def _has_backlight(self) -> bool:
+        return bool(self._original.get("backlight percentage")) or getattr(self._desktop, "name", "") == "dry-run"
+
     def save_mood(self, data: dict[str, Any], original: str = "") -> dict[str, Any]:
         """Add a mood, or update `original` (which may rename it)."""
         st = self._state

@@ -233,3 +233,23 @@ def test_every_api_call_in_the_ui_exists():
     assert called, "no api calls found"
     missing = [n for n in called if not callable(getattr(VibeAPI, n, None))]
     assert missing == []
+
+
+def test_installed_themes_scan(tmp_path):
+    from vibe.platform.cinnamon import installed_themes
+
+    def theme(name, index=None, cursors=False):
+        d = tmp_path / name
+        d.mkdir()
+        if index is not None:
+            (d / "index.theme").write_text(index)
+        if cursors:
+            (d / "cursors").mkdir()
+
+    theme("Papirus", "[Icon Theme]\nName=Papirus\nDirectories=16x16/apps\n")
+    theme("Bibata", "[Icon Theme]\nName=Bibata\n", cursors=True)
+    theme("hicolor", "[Icon Theme]\nDirectories=16x16/apps\n")
+    theme("Secret", "[Icon Theme]\nHidden=true\nDirectories=a\n")
+    theme("Empty")
+    found = installed_themes([tmp_path, tmp_path / "missing"])
+    assert found == {"icons": ["Papirus"], "cursors": ["Bibata"]}

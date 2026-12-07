@@ -1,4 +1,7 @@
-"""Desktop look per mood (was Chameleon): wallpaper, light/dark, accent, warmth."""
+"""Desktop look per mood (was Chameleon): wallpaper, light/dark, theme family,
+accent, warmth, icons, cursor, text size, animations, sounds and backlight.
+A None value means "the user's own": the backend puts that back if Vibe
+changed it for an earlier mood, and otherwise leaves it alone."""
 from __future__ import annotations
 
 import logging
@@ -9,6 +12,12 @@ from ..platform import Desktop
 log = logging.getLogger("vibe.theme")
 
 POLL_INTERVAL = 0.5
+
+EXTRA_SETTERS = {
+    "family": "set_theme_family", "icons": "set_icon_theme", "cursor": "set_cursor_theme",
+    "text": "set_text_scale", "animations": "set_animations", "sounds": "set_event_sounds",
+    "brightness": "set_brightness",
+}
 
 
 class ThemeModule:
@@ -47,10 +56,18 @@ class ThemeModule:
             self.applied.clear()
 
         wanted = {
+            # family first, so the dark/accent change after it builds the right theme name
+            "family": mood.theme_family,
             "wallpaper": mood.wallpaper_path(),
             "dark": bool(self.state.dark_mode),
             "accent": mood.accent if self.state.accent_sync else None,
             "temperature": int(self.state.screen_temp_k),
+            "icons": mood.icon_theme,
+            "cursor": mood.cursor_theme,
+            "text": mood.text_scale,
+            "animations": mood.animations,
+            "sounds": mood.event_sounds,
+            "brightness": mood.brightness,
         }
         for key, value in wanted.items():
             if self.applied.get(key, object()) == value:
@@ -74,5 +91,7 @@ class ThemeModule:
                     self.desktop.set_accent(value)
             elif key == "temperature":
                 self.desktop.set_temperature(value)
+            else:
+                getattr(self.desktop, EXTRA_SETTERS[key])(value)
         except Exception:
             log.exception("Theme: failed to apply %s=%s", key, value)

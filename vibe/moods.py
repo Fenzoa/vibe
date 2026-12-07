@@ -21,8 +21,8 @@ from . import config
 
 SHAPES = ("focus", "chill", "happy", "stress", "sleep")
 WAVES = ("alpha", "beta", "theta", "delta")
-# Mint-Y/Mint-L accents; None keeps the user's own accent.
-ACCENTS = ("Aqua", "Blue", "Grey", "Orange", "Pink", "Purple", "Red", "Sand", "Teal")
+# Mint-Y/Mint-L accents; None keeps the user's own accent. Brown is Mint-L only.
+ACCENTS = ("Aqua", "Blue", "Brown", "Grey", "Orange", "Pink", "Purple", "Red", "Sand", "Teal")
 THEME_FAMILIES = ("Mint-Y", "Mint-L")
 TIDY = ("off", "minimise", "workspace")
 MAX_MOODS = 8
@@ -46,7 +46,7 @@ class Mood:
     wave: str = "alpha"
     # bundled file name (assets/wallpapers) or an absolute path; "" leaves it alone
     wallpaper: str = ""
-    theme_family: str = "Mint-Y"
+    theme_family: Optional[str] = None    # Mint-Y / Mint-L; None keeps yours
     accent: Optional[str] = None
     dark: bool = True
     warmth: int = 6500                 # 6500 = no tint
@@ -189,6 +189,8 @@ def from_dict(data: dict[str, Any]) -> Mood:
             d[key] = None
     choices = {"shape": SHAPES, "wave": WAVES, "theme_family": THEME_FAMILIES, "tidy": TIDY}
     for key, allowed in choices.items():
+        if key == "theme_family" and d.get(key) is None:
+            continue
         if key in d and d[key] not in allowed:
             raise MoodError(f"Unknown {key.replace('_', ' ')} '{d[key]}'")
     if d.get("accent") is not None and d["accent"] not in ACCENTS:

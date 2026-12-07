@@ -43,3 +43,21 @@ def test_reapply_resends_settings():
     state.reapply_requested = True
     mod.tick()
     assert len(desk.calls) == n + 4
+
+
+def test_mood_extras_reach_the_desktop_and_yours_puts_them_back():
+    from vibe.api import VibeAPI
+
+    state, desk = AppState(), DryRunDesktop()
+    mod = ThemeModule(state, desk)
+    mod.tick()
+    assert all(desk.current[k] is None for k in ("icon_theme", "brightness", "theme_family"))
+    VibeAPI(state).save_mood({"name": "Night", "colour": "#334455", "icon_theme": "Papirus",
+                              "brightness": 0.6, "animations": False, "theme_family": "Mint-L"})
+    state.current_vibe = "Night"
+    mod.tick()
+    assert desk.current["icon_theme"] == "Papirus" and desk.current["brightness"] == 0.6
+    assert desk.current["animations"] is False and desk.current["theme_family"] == "Mint-L"
+    state.current_vibe = "Focus"
+    mod.tick()
+    assert desk.current["icon_theme"] is None and desk.current["brightness"] is None

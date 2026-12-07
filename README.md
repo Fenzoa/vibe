@@ -6,7 +6,7 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
 
 ## What it does
 
-- **Moods:** Focus, Chill, Happy, Stress and Sleep to start with. Each one has its own wallpaper, Mint-Y theme colour, screen warmth (Night Light), binaural wave and music. In the **Moods** tab you can change any of them or make your own (up to eight): name, colour, mascot, wallpaper (bundled or any image of yours), theme, warmth and tone.
+- **Moods:** Focus, Chill, Happy, Stress and Sleep to start with. Each one has its own wallpaper, Mint-Y theme colour, screen warmth (Night Light), binaural wave and music. In the **Moods** tab you can change any of them or make your own (up to eight): name, colour, mascot, wallpaper (bundled or any image of yours), theme, warmth and tone. Under **Extras** a mood can also switch Mint-Y/Mint-L, icons, cursor, text size, animations, system sounds and dim the screen (a share of your own brightness, through the laptop backlight). Each extra stays on "Keep yours" unless you set it, and Vibe only puts back what it changed: if you change something by hand while Vibe runs, it stays as you left it.
 - **Music:** a Spotify playlist per mood (Premium needed), played on the Spotify app, spotatui or another device. If you'd rather not use Spotify, local songs play instead: the bundled ones in `assets/audio/music/<mood>/` and your own in `~/.local/share/vibe/music/<mood>/` (the folder name is the mood's name in lower case, with spaces as dashes, e.g. `deep-work`).
 - **Binaural tone and ambient layer**, each with its own volume, mixed under the music.
 - **Guardian:** watches for apps on your list (Discord and Steam, for example). When one opens, a full-screen pause appears. Pick one of three modes:

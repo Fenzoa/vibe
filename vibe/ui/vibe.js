@@ -159,7 +159,7 @@ function showTab(name) {
   if (name === "guard" && !shelf) loadShelf();
   if (name === "desk" || name === "setup") loadChanges();
   if (name === "log") refreshLog();
-  if (name === "moods") { if (!meta) loadMeta(); renderMoodList(true); renderEditor(); }
+  if (name === "moods") { if (!meta) loadMeta(); if (!deskOpts) loadDeskOpts(); renderMoodList(true); renderEditor(); }
   requestAnimationFrame(() => { drawAllTimelines(); renderWeek(); renderLogDays(); });
 }
 setInterval(() => { if (currentTab === "log") refreshLog(); }, 5000);
@@ -453,7 +453,20 @@ new ResizeObserver(() => { renderWeek(); renderLogDays(); }).observe($("wk-chart
 // the draft, so typing is never interrupted.
 const SWATCHES = ["#5f8bff", "#33c29a", "#ff7eb6", "#ff6a3d", "#9a7bff", "#2ec5e8", "#7ad151", "#e05cff", "#ff8f6b", "#4fd1c5", "#c7a6ff", "#f2f2f2"];
 const SHAPE_NAME = { focus: "Round", chill: "Puddle", happy: "Star", stress: "Kettle", sleep: "Moon" };
-const EDITABLE = ["name", "colour", "shape", "kana", "note", "wave", "wallpaper", "accent", "dark", "warmth"];
+const EDITABLE = ["name", "colour", "shape", "kana", "note", "wave", "wallpaper", "accent", "dark", "warmth",
+  "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness"];
+const NULLABLE = new Set(["accent", "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness"]);
+let deskOpts = null;    // list_desktop_options(): installed icon and cursor themes
+// [field, label, help, options as [value, text]]; value "" = keep yours
+const EXTRAS = () => [
+  ["theme_family", "Theme family", "Mint-Y or the newer Mint-L", [["Mint-Y", "Mint-Y"], ["Mint-L", "Mint-L"]]],
+  ["icon_theme", "Icons", "Icon theme", (deskOpts?.icons || []).map((n) => [n, n])],
+  ["cursor_theme", "Cursor", "Pointer theme", (deskOpts?.cursors || []).map((n) => [n, n])],
+  ["text_scale", "Text size", "Size of all desktop text", [0.9, 1, 1.1, 1.25, 1.5].map((v) => [v, `${Math.round(v * 100)}%`])],
+  ["animations", "Animations", "Window and menu effects", [[true, "On"], [false, "Off"]]],
+  ["event_sounds", "System sounds", "Clicks and alerts", [[true, "On"], [false, "Off"]]],
+  ["brightness", "Screen brightness", deskOpts && !deskOpts.backlight ? "No backlight found on this computer" : "Share of your own brightness", [0.9, 0.8, 0.7, 0.6, 0.5].map((v) => [v, `${Math.round(v * 100)}% of yours`])],
+];
 let meta = null;        // list_moods(): limits and choices
 let edit = null;        // { original: name or "" for a new mood, base: saved values, draft }
 let delArmed = 0;
@@ -481,8 +494,24 @@ function draftLook() {
   const d = edit.draft, b = edit.base;
   return d.colour === b.colour && b.p ? { c: b.c, p: b.p, ink: b.ink, sub: b.sub } : derive(d.colour);
 }
-const pick = (m) => Object.fromEntries(EDITABLE.map((k) => [k, m[k] ?? (k === "accent" ? null : "")]));
+const pick = (m) => Object.fromEntries(EDITABLE.map((k) => [k, m[k] ?? (NULLABLE.has(k) ? null : "")]));
 const dirty = () => edit && (!edit.original || JSON.stringify(pick(edit.draft)) !== JSON.stringify(pick(edit.base)));
+
+async function loadDeskOpts() {
+  const r = await api("list_desktop_options");
+  if (r?.ok) { deskOpts = r; renderEditor(); }
+}
+function renderExtras() {
+  const d = edit.draft;
+  if (document.activeElement?.closest?.("#m-extras")) return;   // don't redraw an open select
+  $("m-extras").innerHTML = EXTRAS().map(([k, label, help, opts]) => {
+    const cur = d[k] ?? "";
+    const list = opts.some(([v]) => String(v) === String(cur)) || cur === "" ? opts : [...opts, [cur, `${cur} (not installed)`]];
+    const off = k === "brightness" && deskOpts && !deskOpts.backlight;
+    return `<div class="set${cur === "" ? "" : " on"}"><div><div class="lbl-l">${label}</div><div class="sub">${esc(help)}</div></div>
+      <select class="sel" data-extra="${k}" aria-label="${label}"${off ? " disabled" : ""}><option value="">Keep yours</option>${list.map(([v, t]) => `<option value="${esc(JSON.stringify(v))}"${String(v) === String(cur) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+  }).join("");
+}
 
 async function loadMeta() {
   const r = await api("list_moods");
@@ -552,7 +581,8 @@ function renderEditor() {
   renderMoodWallpapers();
   setToggle($("m-dark"), d.dark);
   $("m-accent").innerHTML = [`<option value="">Keep yours</option>`].concat((meta?.accents || []).map((a) => `<option${a === d.accent ? " selected" : ""}>${a}</option>`)).join("");
-  $("m-theme-l").textContent = `${d.theme_family} ${THEME(d)}`.toUpperCase();
+  $("m-theme-l").textContent = `${d.theme_family || "Mint"} ${THEME(d)}`.toUpperCase();
+  renderExtras();
   if (document.activeElement !== $("m-warm")) $("m-warm").value = d.warmth;
   $("m-warm-o").textContent = d.warmth >= 6500 ? "no tint" : `${d.warmth} K`;
   $("m-waves").innerHTML = Object.entries(WAVES).map(([w, f]) => {
@@ -594,7 +624,11 @@ $("m-form").addEventListener("input", (e) => {
   if (t.id === "m-warm") { edit.draft.warmth = Number(t.value); renderEditor(); renderMoodList(true); }
   if (t.id === "m-colour") setDraft("colour", t.value.toLowerCase());
 });
-$("m-form").addEventListener("change", (e) => { if (e.target.id === "m-accent") setDraft("accent", e.target.value || null); });
+$("m-form").addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "m-accent") setDraft("accent", t.value || null);
+  if (t.dataset.extra) { t.blur(); setDraft(t.dataset.extra, t.value === "" ? null : JSON.parse(t.value)); }
+});
 $("m-form").addEventListener("click", (e) => {
   if (!edit) return;
   const sh = e.target.closest("[data-shape]"); if (sh) return setDraft("shape", sh.dataset.shape);
@@ -819,7 +853,7 @@ function renderDesk() {
       const m = MOODS[name], now = name === mood;
       const ph = m.wpUrl ? ` style="background-image:url('${esc(m.wpUrl)}')"` : "";
       return `<button class="wp${now ? " now" : ""}" data-mood="${esc(name)}" aria-pressed="${now}"><div class="ph${m.wpUrl ? "" : " none"}"${ph}></div>
-        <div class="wpm">${mascot(name, 22, now)}<b>${esc(name)}</b><span>${esc(m.wpName)}</span></div><div class="sub">${m.theme_family} ${THEME(m)} · ${m.warmth >= 6500 ? "no tint" : `${m.warmth} K`}</div></button>`;
+        <div class="wpm">${mascot(name, 22, now)}<b>${esc(name)}</b><span>${esc(m.wpName)}</span></div><div class="sub">${m.theme_family || "Mint"} ${THEME(m)} · ${m.warmth >= 6500 ? "no tint" : `${m.warmth} K`}</div></button>`;
     }).join("");
   }
   const t = $("d-temp");
@@ -848,6 +882,13 @@ const KEY_LABEL = {
   "org.cinnamon.settings-daemon.plugins.color night-light-enabled": "Night Light",
   "org.cinnamon.settings-daemon.plugins.color night-light-schedule-mode": "Night Light schedule",
   "org.cinnamon.settings-daemon.plugins.color night-light-temperature": "Night Light warmth",
+  "org.cinnamon.desktop.interface icon-theme": "Icons",
+  "org.cinnamon.desktop.interface cursor-theme": "Cursor",
+  "org.cinnamon.desktop.interface text-scaling-factor": "Text size",
+  "org.cinnamon.desktop.interface enable-animations": "App animations",
+  "org.cinnamon desktop-effects": "Window effects",
+  "org.cinnamon.desktop.sound event-sounds": "System sounds",
+  "backlight percentage": "Brightness",
   wallpaper: "Wallpaper", dark: "Dark mode", accent: "Accent", temperature: "Warmth", dnd: "Do Not Disturb", panel_autohide: "Panel auto-hide",
 };
 function pretty(key, v) {
@@ -856,7 +897,9 @@ function pretty(key, v) {
   if (key.endsWith("display-notifications")) s = s === "true" ? "shown" : s === "false" ? "hidden" : s;
   if (key.endsWith("night-light-temperature") || key === "temperature") s = `${s} K`;
   if (key.endsWith("panels-autohide")) s = /true/.test(s) ? "on" : /intel|false/.test(s) ? "off" : s;
-  if (key.endsWith("night-light-enabled")) s = s === "true" ? "on" : s === "false" ? "off" : s;
+  if (key.endsWith("night-light-enabled") || /enable-animations|desktop-effects|event-sounds/.test(key)) s = s === "true" ? "on" : s === "false" ? "off" : s;
+  if (key.endsWith("text-scaling-factor")) s = `${Math.round(Number(s) * 100)}%`;
+  if (key === "backlight percentage") s = `${s}%`;
   if (key === "dark" || key === "dnd" || key === "panel_autohide") s = s === "true" ? "on" : s === "false" ? "off" : s;
   return s;
 }

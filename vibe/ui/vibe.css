@@ -294,6 +294,9 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 .btn.sm { padding: 2px 8px; font-weight: 400; letter-spacing: .02em; text-transform: none; }
 .mact { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid #fff; flex-wrap: wrap; }
 .mact .grow { flex: 1; }
+#m-extras .set .sel { max-width: 54%; }
+#m-extras .set:not(.on) .sel { color: var(--dim); }
+#m-extras .set.on .lbl-l::after { content: " ●"; color: #fff; font-size: 8px; vertical-align: 2px; }
 #m-music b { color: #fff; font-weight: 400; user-select: text; }
 
 /* ── log ── */

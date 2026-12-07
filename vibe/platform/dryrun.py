@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from .base import Desktop
 
@@ -23,6 +23,13 @@ class DryRunDesktop(Desktop):
             "temperature": 6500,
             "dnd": False,
             "panel_autohide": False,
+            "theme_family": None,
+            "icon_theme": None,
+            "cursor_theme": None,
+            "text_scale": None,
+            "animations": None,
+            "event_sounds": None,
+            "brightness": None,
         }
 
     def _record(self, what: str, value: Any) -> None:
@@ -54,3 +61,30 @@ class DryRunDesktop(Desktop):
 
     def set_panel_autohide(self, hidden: bool) -> None:
         self._record("panel_autohide", hidden)
+
+    def set_theme_family(self, family: Optional[str]) -> None:
+        self._extra("theme_family", family)
+
+    def set_icon_theme(self, name: Optional[str]) -> None:
+        self._extra("icon_theme", name)
+
+    def set_cursor_theme(self, name: Optional[str]) -> None:
+        self._extra("cursor_theme", name)
+
+    def set_text_scale(self, factor: Optional[float]) -> None:
+        self._extra("text_scale", factor)
+
+    def set_animations(self, enabled: Optional[bool]) -> None:
+        self._extra("animations", enabled)
+
+    def set_event_sounds(self, enabled: Optional[bool]) -> None:
+        self._extra("event_sounds", enabled)
+
+    def set_brightness(self, factor: Optional[float]) -> None:
+        self._extra("brightness", factor)
+
+    def _extra(self, what: str, value: Any) -> None:
+        # like the real backend: "yours" is a no-op unless Vibe changed it
+        if value is None and self.current.get(what) is None:
+            return
+        self._record(what, value)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 
 class Desktop(ABC):
@@ -50,3 +50,23 @@ class Desktop(ABC):
 
     @abstractmethod
     def set_panel_autohide(self, hidden: bool) -> None: ...
+
+    # ── optional per-mood extras ─────────────────────────────────────────────
+    # None means "the user's own value": a backend puts back its original
+    # only if Vibe changed it earlier, and otherwise leaves it alone.
+
+    def set_theme_family(self, family: Optional[str]) -> None:
+        """'Mint-Y' or 'Mint-L'."""
+
+    def set_icon_theme(self, name: Optional[str]) -> None: ...
+
+    def set_cursor_theme(self, name: Optional[str]) -> None: ...
+
+    def set_text_scale(self, factor: Optional[float]) -> None: ...
+
+    def set_animations(self, enabled: Optional[bool]) -> None: ...
+
+    def set_event_sounds(self, enabled: Optional[bool]) -> None: ...
+
+    def set_brightness(self, factor: Optional[float]) -> None:
+        """Dim the screen to `factor` (0.5 to 1.0) of the user's brightness."""
