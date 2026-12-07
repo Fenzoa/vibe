@@ -400,3 +400,27 @@ def test_failure_after_play_does_not_restart_playlist():
     svc.backoff_until = 0  # make the second tick really run
     svc.safe_tick()
     assert names(client).count("play") == 1
+
+
+def test_pause_with_nothing_playing_asks_once_and_never_starts_music():
+    """Spotify answers 403 to a pause when nothing plays; Vibe used to ask
+    again every 30 s, and resuming must not start music that wasn't playing."""
+    from vibe.services.spotify.webapi import SpotifyError
+
+    state, client, svc = make()
+    state.mood_playlists = {"Focus": {"uri": "spotify:playlist:F", "name": "Deep"}}
+    svc.tick()
+    client.calls.clear()
+    tries = []
+
+    def refuse(*a, **kw):
+        tries.append(a)
+        raise SpotifyError(403, "Player command failed: Restriction violated")
+
+    client.pause = refuse
+    state.set_paused(True)
+    svc.tick(); svc.tick(); svc.tick()
+    assert len(tries) == 1 and "refused" not in state.spotify_status
+    state.set_paused(False)
+    svc.tick()
+    assert "play" not in names(client)

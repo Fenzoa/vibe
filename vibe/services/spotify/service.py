@@ -46,6 +46,7 @@ class SpotifyService:
         self.driven: Optional[tuple[str, str]] = None   # (mood, playlist uri) Vibe started
         self.last_volume: Optional[int] = None
         self.paused_by_mute = False
+        self.resume_after_mute = False
         self.backoff_until = 0.0
         self._last_np = 0.0
         self._login_thread: Optional[threading.Thread] = None
@@ -294,12 +295,22 @@ class SpotifyService:
         assert self.client is not None
         if self.state.silent:
             if not self.paused_by_mute:
-                self.client.pause(self.device_id)
+                try:
+                    self.client.pause(self.device_id)
+                    self.resume_after_mute = True
+                except SpotifyError as e:
+                    # 403: nothing is playing, so there is nothing to pause or
+                    # to resume later. (Asking again every 30 s only fills the log.)
+                    if e.status != 403:
+                        raise
+                    self.resume_after_mute = False
                 self.paused_by_mute = True
             return
         if self.paused_by_mute:
-            self.client.play(self.device_id)
             self.paused_by_mute = False
+            if self.resume_after_mute:
+                self.client.play(self.device_id)
+            self.resume_after_mute = False
         pct = int(round(float(self.state.music_volume) * 100))
         if pct != self.last_volume:
             try:
