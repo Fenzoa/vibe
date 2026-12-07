@@ -169,9 +169,18 @@ class CinnamonDesktop(Desktop):
             raise RuntimeError(f"unexpected reply {out!r}")
         return int(m.group(1))
 
-    def _put_backlight(self, percent: int) -> None:
-        self._bus([*POWER, "--method", f"{SCREEN}.SetPercentage", str(int(percent))])
-        log.info("Backlight = %d%%", percent)
+    def _put_backlight(self, percent: int) -> int:
+        """Set the backlight; returns the level it really took (the hardware
+        has coarser steps than 1%, so asking for 19 can give 18)."""
+        out = self._bus([*POWER, "--method", f"{SCREEN}.SetPercentage", str(int(percent))])
+        m = re.search(r"uint32 (\d+)", out)
+        got = int(m.group(1)) if m else int(percent)
+        log.info("Backlight = %d%% (asked %d%%)", got, percent)
+        return got
+
+    def _backlight_moved(self) -> bool:
+        """True if someone changed the backlight since Vibe last set it."""
+        return self._backlight_set is not None and abs(self._get_backlight() - self._backlight_set) > 1
 
     # ── save / restore ───────────────────────────────────────────────────────
 
@@ -227,7 +236,7 @@ class CinnamonDesktop(Desktop):
             return
         if self._backlight_set is None:
             return
-        if self._get_backlight() != self._backlight_set:
+        if self._backlight_moved():
             log.info("Backlight was changed by hand; leaving it.")
         else:
             self._put_backlight(original)
@@ -298,14 +307,12 @@ class CinnamonDesktop(Desktop):
                 self._restore_backlight(base, recovering=False)
             return
         current = self._get_backlight()
-        if self._backlight_set is not None and current != self._backlight_set:
+        if self._backlight_moved():
             # the user moved it since: dim from their new level
             base = current
             self._orig[BACKLIGHT] = str(base)
         target = max(MIN_BACKLIGHT, round(base * float(factor)))
-        if target != current:
-            self._put_backlight(target)
-        self._backlight_set = target
+        self._backlight_set = self._put_backlight(target) if target != current else current
 
     def set_temperature(self, kelvin: int) -> None:
         if kelvin >= 6500:

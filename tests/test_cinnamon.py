@@ -30,6 +30,7 @@ class FakeGSettings:
         }
         self.original = dict(self.store)
         self.backlight = 30
+        self.coarse = False
         self.writes = []
 
     def bus(self, args):
@@ -37,7 +38,9 @@ class FakeGSettings:
         method = args[args.index("--method") + 1]
         if method.endswith("GetPercentage"):
             return f"(uint32 {self.backlight},)"
-        self.backlight = int(args[-1])
+        want = int(args[-1])
+        # like the real hardware: coarse steps, so 19 can come back as 18
+        self.backlight = want - (want % 2 if self.coarse else 0)
         return f"(uint32 {self.backlight},)"
 
     def __call__(self, args):
@@ -256,3 +259,19 @@ def test_no_backlight_means_no_dimming(gs):
     snap = desk.snapshot()
     assert BACKLIGHT not in snap
     desk.set_brightness(0.5)             # logs, no error
+
+
+def test_coarse_backlight_steps_still_restore(gs):
+    """Live test 2026-12-07: asked 19%, got 18%, and quit left it at 18%."""
+    gs.backlight, gs.coarse = 31, True
+    desk = make(gs)
+    snap = desk.snapshot()
+    desk.set_brightness(0.6)
+    assert gs.backlight == 18
+    desk.restore(snap)
+    assert gs.backlight == 30            # 31 itself is not a step here
+    gs.backlight = 40
+    desk.set_brightness(0.6)
+    gs.backlight = 26                    # a real hand change is still respected
+    desk.restore(snap)
+    assert gs.backlight == 26

@@ -191,7 +191,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 |---|---|---|
 | 0 | DESIGN.md | done |
 | 1 | Moods as data: `vibe/moods.py` registry, custom moods (up to 8), Moods editor tab, user music and wallpaper folders | done |
-| 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | built and tested with fakes; live checks pending |
+| 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
 | 3 | Hook scripts on mood change | not started |
 | 4 | D-Bus service, global shortcuts, panel icon, notifications | not started |
 | 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
@@ -221,3 +221,5 @@ Stage 2 notes:
 - Screen dim uses the laptop backlight through Cinnamon's power service (`org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage`, no root), not `xrandr --brightness`. xrandr and Night Light both write the gamma ramp and would undo each other; the backlight doesn't touch it. A mood's brightness is a share of the user's own level, never below 5%. Computers with no backlight get no dimming (the editor says so).
 - Restore now puts back only keys Vibe wrote in this run (after a crash, everything in the restore file). The backlight is put back only if it still has the value Vibe set, so a change by hand wins.
 - `theme_family` is optional (None keeps the user's Mint-Y/Mint-L). The Cinnamon panel theme is only switched when the theme has a `cinnamon` part (Mint-L-Darker has none).
+- Live checks 2026-12-07 (temp VIBE_HOME, real desktop): apply + normal quit, hand change to the backlight during a run, `kill -9` + `--restore`, Night Light tint with dimming. All passed after one fix: the backlight moves in coarse steps (asked 19%, got 18%, read back 17%), so Vibe now records the level it really got and treats ±1% as unchanged.
+- Open bug: a run on 2026-12-07 (18:11) logged "Vibe exited" after Quit but the process stayed alive (WebKit threads). That run quit while a Guardian popup was open. The test runs above all exited.
