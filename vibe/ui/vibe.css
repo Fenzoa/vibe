@@ -245,6 +245,10 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 .drow.hd { color: var(--dim); letter-spacing: .08em; }
 .drow .chg { color: #fff; }
 .drow .same { color: var(--dim); }
+.drow.hk { grid-template-columns: minmax(0, 1.2fr) 112px minmax(0, 1fr); }
+.drow.hk .bad { color: #fff; }
+/* Quit stays in view when the Setup pane scrolls */
+.tr.pin { position: sticky; bottom: -14px; margin: 18px -16px -14px; padding: 12px 16px 14px; background: var(--k); border-top: 1px solid var(--hair); }
 
 /* ── moods (editor) ── */
 .moods { display: grid; grid-template-columns: 220px 1fr; min-height: 0; }

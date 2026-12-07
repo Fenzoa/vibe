@@ -158,11 +158,12 @@ function showTab(name) {
   if (name === "sound" || name === "setup") loadSpotifyLists();
   if (name === "guard" && !shelf) loadShelf();
   if (name === "desk" || name === "setup") loadChanges();
+  if (name === "setup") loadHooks();
   if (name === "log") refreshLog();
   if (name === "moods") { if (!meta) loadMeta(); if (!deskOpts) loadDeskOpts(); renderMoodList(true); renderEditor(); }
   requestAnimationFrame(() => { drawAllTimelines(); renderWeek(); renderLogDays(); });
 }
-setInterval(() => { if (currentTab === "log") refreshLog(); }, 5000);
+setInterval(() => { if (currentTab === "log") refreshLog(); if (currentTab === "setup") loadHooks(); }, 5000);
 new ResizeObserver(() => drawAllTimelines()).observe(document.body);
 
 // ── timeline ──────────────────────────────────────────────────────────────────
@@ -999,3 +1000,41 @@ $("u-connect").addEventListener("click", () => {
 $("u-reload").addEventListener("click", () => { loadSpotifyLists(true); toast("Reloading playlists"); });
 $("u-enabled").addEventListener("click", () => api("set_spotify_enabled", !S.spotify.enabled));
 $("u-quit").addEventListener("click", () => api("quit_app"));
+
+// hooks: the user's scripts in ~/.config/vibe/hooks, run on mood start/end
+function hookWhen(h) {
+  if (!h.hook) return "";
+  const m = Object.values(MOODS).find((x) => x.slug === h.target);
+  const who = h.target === "any" ? "Any mood" : m ? m.name : `${h.target}?`;
+  return `${who} ${h.event === "enter" ? "starts" : "ends"}`;
+}
+function hookLast(h, dry) {
+  if (!h.hook) return { t: "ignored", c: "sub" };
+  if (!h.executable) return { t: "not executable", c: "bad", tip: `chmod +x ${h.file}` };
+  if (h.target !== "any" && !Object.values(MOODS).some((x) => x.slug === h.target)) return { t: "no mood by that name", c: "bad" };
+  const r = h.last;
+  if (!r) return { t: dry ? "test mode: not run" : "not run yet", c: "sub" };
+  const at = new Date(r.started * 1000).toTimeString().slice(0, 5);
+  if (r.status === "ok") return { t: `ok · ${r.seconds < 1 ? "<1" : Math.round(r.seconds)} s · ${at}`, c: "chg", tip: r.output };
+  if (r.status === "failed") return { t: `exit ${r.code} · ${at}`, c: "bad", tip: r.output };
+  if (r.status === "timeout") return { t: `stopped after ${Math.round(r.seconds)} s`, c: "bad", tip: r.output };
+  if (r.status === "dry-run") return { t: "test mode: not run", c: "sub" };
+  return { t: "could not start", c: "bad", tip: r.output };
+}
+async function loadHooks() {
+  const r = await api("list_hooks");
+  if (!r?.ok) return;
+  $("u-hooks-dir").textContent = r.folder;
+  const list = r.hooks || [];
+  const live = list.filter((h) => h.hook);
+  $("u-hooks").innerHTML = live.length
+    ? `<div class="drow hk hd"><span>FILE</span><span>RUNS WHEN</span><span>LAST RUN</span></div>` + list.map((h) => {
+      const l = hookLast(h, r.dryRun);
+      return `<div class="drow hk"><span class="${h.hook ? "" : "sub"}">${esc(h.file)}</span><span class="sub">${esc(hookWhen(h))}</span><span class="${l.c}"${l.tip ? ` title="${esc(l.tip)}"` : ""}>${esc(l.t)}</span></div>`;
+    }).join("")
+    : '<div class="sub">No hooks yet. Put an executable named like <span class="val">focus-enter</span> or <span class="val">any-exit</span> in the folder; its README explains the rest.</div>';
+}
+$("u-hooks-open").addEventListener("click", async () => {
+  const r = await api("open_hooks_folder");
+  if (!r?.ok) toast("Could not open the folder");
+});

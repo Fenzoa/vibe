@@ -167,6 +167,10 @@ def main(argv: Optional[list[str]] = None) -> None:
     state.apply_settings(config.load())
     spotify = SpotifyService(state)
     SERVICES["Spotify"] = lambda st, _desk: spotify.run()
+    from .services.hooks import HooksModule
+
+    hooks = HooksModule(state, dry_run=args.dry_run)
+    SERVICES["Hooks"] = lambda st, _desk: hooks.run()
     desktop = get_desktop(args.dry_run)
     log.info("Desktop backend: %s", desktop.name)
     original = desktop_restore.begin(desktop)
@@ -182,7 +186,7 @@ def main(argv: Optional[list[str]] = None) -> None:
                      name="HealthMonitor", daemon=True).start()
 
     index = config.UI_DIR / "index.html"
-    api = VibeAPI(state, spotify, desktop=desktop, original=original)
+    api = VibeAPI(state, spotify, desktop=desktop, original=original, hooks=hooks)
     window = webview.create_window(
         title="Vibe",
         url=index.as_uri(),

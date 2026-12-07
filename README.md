@@ -16,6 +16,7 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
 
   Unlocking allows the app for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
 - **Session timeline:** one bar per minute showing how much of that minute you were at the keyboard, with every Guardian catch marked on it. The week's history ranks your moods.
+- **Hooks:** your own scripts in `~/.config/vibe/hooks/` run when a mood starts or ends (`focus-enter`, `chill-exit`, `any-enter` …). They get the mood names in environment variables, and their output goes to the log. The folder's README has the details; the Setup tab lists the hooks Vibe found and how each one did last time.
 - **Leaves no trace:** your original desktop settings are saved when Vibe starts and put back when it quits, even after a crash.
 
 ## Requirements
@@ -73,6 +74,7 @@ Spotify keeps new developer apps in development mode, so each person who uses Vi
 | Settings | `~/.config/vibe/config.json` |
 | History (sessions, activity, Guardian events) | `~/.local/share/vibe/analytics.db` |
 | Log | `~/.local/state/vibe/vibe.log` |
+| Your hook scripts | `~/.config/vibe/hooks/` |
 | Your wallpapers (copied in when you pick one) | `~/.local/share/vibe/wallpapers/` |
 | Your music per mood | `~/.local/share/vibe/music/<mood>/` |
 

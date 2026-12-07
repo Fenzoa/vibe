@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -55,8 +56,9 @@ def mood_js(m: Mood) -> dict[str, Any]:
 
 class VibeAPI:
     def __init__(self, state: Any, spotify: Any = None, desktop: Any = None,
-                 original: Optional[dict[str, Any]] = None) -> None:
+                 original: Optional[dict[str, Any]] = None, hooks: Any = None) -> None:
         self._state = state
+        self._hooks = hooks
         self._spotify = spotify
         self._desktop = desktop
         self._original = dict(original or {})
@@ -624,6 +626,34 @@ class VibeAPI:
             return {"ok": False, "error": str(e), "rows": []}
         rows = [{"key": k, "before": v, "now": now.get(k, v)} for k, v in self._original.items()]
         return {"ok": True, "backend": getattr(self._desktop, "name", "?"), "rows": rows}
+
+    # ── hooks ────────────────────────────────────────────────────────────────
+
+    def list_hooks(self) -> dict[str, Any]:
+        """The hook scripts Vibe found and how each one did last time."""
+        from .services import hooks
+
+        folder = self._hooks.folder if self._hooks is not None else hooks.hooks_dir()
+        rows = self._hooks.describe() if self._hooks is not None else hooks.describe(folder)
+        home = str(Path.home())
+        shown = str(folder)
+        if shown.startswith(home + "/"):
+            shown = "~" + shown[len(home):]
+        dry = bool(self._hooks is not None and self._hooks.dry_run)
+        return {"ok": True, "folder": shown, "dryRun": dry, "hooks": rows}
+
+    def open_hooks_folder(self) -> dict[str, Any]:
+        from .services import hooks
+
+        try:
+            folder = hooks.ensure_folder(self._hooks.folder if self._hooks is not None else None)
+            subprocess.Popen(["xdg-open", str(folder)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except (OSError, FileNotFoundError) as e:
+            log.warning("Could not open the hooks folder: %s", e)
+            return {"ok": False, "error": str(e)}
+        return {"ok": True}
 
     def get_log_tail(self, n: int = 100) -> dict[str, Any]:
         try:

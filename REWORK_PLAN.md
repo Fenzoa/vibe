@@ -192,7 +192,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 0 | DESIGN.md | done |
 | 1 | Moods as data: `vibe/moods.py` registry, custom moods (up to 8), Moods editor tab, user music and wallpaper folders | done |
 | 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
-| 3 | Hook scripts on mood change | not started |
+| 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
 | 4 | D-Bus service, global shortcuts, panel icon, notifications | not started |
 | 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
 | 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
@@ -201,6 +201,14 @@ Stage 1 notes:
 - The mood record already holds the fields later stages use (icon/cursor theme, brightness, tidy, silence, watch lists). They stay `None` ("don't touch") and the editor shows them only once they do something.
 - `watch_apps` is `None` for every mood, meaning "the shared watch list". Stage 6 fills it per mood; nothing is copied before then.
 - Spotify playlists stay in `mood_playlists` (keyed by mood name). Renaming or deleting a mood moves or drops its entry, and renaming also moves its history in `analytics.db`.
+
+Stage 3 notes:
+- Hooks live in `~/.config/vibe/hooks/` (VIBE_HOME-aware) and run in their own service thread, one after the other: on Focus → Chill that is `focus-exit`, `any-exit`, `chill-enter`, `any-enter`. The starting mood's enter hooks run at launch, its exit hooks at quit.
+- Variables: `VIBE_EVENT` (enter|exit), `VIBE_REASON` (start|change|quit), `VIBE_MOOD` (now; empty at quit), `VIBE_PREV_MOOD` (before; empty at launch), `VIBE_COLOUR`. The plan named the first three; the other two were added so one script can serve every case.
+- A hook gets 30 s, then its process group is stopped (SIGTERM, then SIGKILL), so the children it started stop too. At quit the exit hooks share 5 s, and a running enter hook is cut to 5 s, so quitting stays within the 8 s shutdown wait.
+- An extension (`.sh`, `.py`) is allowed in the name; `.example`/`.disabled` files and non-executables are never run (the latter get one warning with the `chmod +x` line).
+- In `--dry-run` hooks are found and listed but not run.
+- Vibe can't know what a hook changed, so it doesn't restore anything for hooks; the README asks for a matching exit hook.
 
 ## 8. Testing
 
