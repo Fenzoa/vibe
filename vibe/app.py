@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import logging
+import os
 import signal
 import sys
 import threading
@@ -222,6 +223,21 @@ def main(argv: Optional[list[str]] = None) -> None:
         webview.start(on_ui_ready, gui="gtk", debug=args.debug)
     finally:
         shutdown(state, desktop, original, threads)
+    exit_now()
+
+
+def exit_now() -> None:
+    """End the process once everything is put back. A thread that is still
+    waiting (a pywebview call into a closed window, a stuck network request)
+    would otherwise keep Python from exiting, with no window left to quit."""
+    stray = [t.name for t in threading.enumerate()
+             if t is not threading.main_thread() and not t.daemon and t.is_alive()]
+    if stray:
+        log.warning("Exiting with threads still running: %s", ", ".join(stray))
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 def shutdown(state: AppState, desktop: Desktop, original: dict[str, Any],

@@ -47,6 +47,10 @@ def test_push_calls_the_function_the_dashboard_defines():
     assert code.startswith("window.vibeStateUpdate(") and code.endswith(")")
     payload = json.loads(code[len("window.vibeStateUpdate("):-1])
     assert payload["currentTrack"] == "a `${alert(1)}` \\ track"
+    # kana and other non-ASCII text arrive escaped, so the script's character
+    # count equals its byte count (pywebview/WebKit truncated it otherwise)
+    assert code.isascii()
+    assert payload["moods"][0]["kana"] == "フォーカス"
 
 
 def test_internal_objects_hidden_from_js():
@@ -79,3 +83,50 @@ def test_every_call_the_dashboard_makes_exists():
     assert called, "no API calls found"
     missing = sorted(n for n in called if not callable(getattr(VibeAPI, n, None)) or n.startswith("_"))
     assert missing == []
+
+
+def test_quit_destroys_window_only_after_the_call_returns():
+    """A window destroyed inside its own JS call hung the process (2026-12-07)."""
+    import threading
+
+    destroyed = threading.Event()
+
+    class Win:
+        def destroy(self):
+            destroyed.set()
+
+    state = AppState()
+    api = VibeAPI(state)
+    api._attach(Win())
+    assert api.quit_app()["ok"]
+    assert not destroyed.is_set()          # still there while pywebview answers the call
+    assert destroyed.wait(2)
+    assert state.running is False
+
+
+def test_overlay_close_is_deferred_too():
+    import threading
+
+    from vibe.overlay import WebviewOverlay
+
+    destroyed = threading.Event()
+
+    class Win:
+        def destroy(self):
+            destroyed.set()
+
+    ov = WebviewOverlay(threading.Event())
+    ov._window = Win()
+    ov.close()
+    assert not destroyed.is_set() and ov._window is None
+    assert destroyed.wait(2)
+
+
+def test_ui_calls_never_destroy_a_window_directly():
+    import inspect
+
+    from vibe import api, overlay
+
+    for mod in (api, overlay):
+        src = inspect.getsource(mod).replace("            window.destroy()", "")  # destroy_soon's own body
+        assert ".destroy()" not in src, f"{mod.__name__} destroys a window inside a JS call"

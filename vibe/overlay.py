@@ -67,7 +67,7 @@ class WebviewOverlay:
         self._session = None
         self._allow_close = True
         if win is not None:
-            try:
-                win.destroy()
-            except Exception:
-                log.exception("Overlay destroy failed.")
+            # usually called from the overlay's own JS call (resolve): see api.destroy_soon
+            from .api import destroy_soon
+
+            destroy_soon(win)

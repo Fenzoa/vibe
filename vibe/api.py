@@ -19,6 +19,22 @@ if TYPE_CHECKING:
 log = logging.getLogger("vibe.api")
 
 PUSH_INTERVAL_S = 0.8
+# pywebview answers a JS call by running evaluate_js on the calling window
+# after the method returns. Destroying that window inside the call leaves the
+# answer waiting forever in a non-daemon thread, and the process never exits.
+# So a window is destroyed a moment after the call has answered.
+DESTROY_DELAY_S = 0.3
+
+
+def destroy_soon(window: Any, delay: float = DESTROY_DELAY_S) -> None:
+    def later() -> None:
+        time.sleep(delay)
+        try:
+            window.destroy()
+        except Exception:
+            log.exception("Window destroy failed.")
+
+    threading.Thread(target=later, name="DestroyWindow", daemon=True).start()
 WALLPAPER_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 WALLPAPER_MAX_BYTES = 40 * 1024 * 1024
 
@@ -65,7 +81,10 @@ class VibeAPI:
                     snap = self._serialise_state()
                     if snap != self._last_snapshot and self._window is not None:
                         # JSON is valid JavaScript, so it can be passed directly.
-                        payload = json.dumps(snap, ensure_ascii=False)
+                        # ASCII only: pywebview's GTK backend gives WebKit the
+                        # script length in characters where bytes are meant, so
+                        # any multi-byte character (kana, accents) cut the end off.
+                        payload = json.dumps(snap, ensure_ascii=True)
                         self._window.evaluate_js(f"window.vibeStateUpdate({payload})")
                         self._last_snapshot = snap
                 except Exception as e:
@@ -619,5 +638,5 @@ class VibeAPI:
         log.info("Quit requested from UI.")
         self._state.shutdown()
         if self._window is not None:
-            self._window.destroy()
+            destroy_soon(self._window)
         return {"ok": True}
