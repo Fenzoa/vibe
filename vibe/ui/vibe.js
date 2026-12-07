@@ -189,6 +189,7 @@ function drawTimeline(svg, opt) {
   const W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !H || !S) return null;
   svg.innerHTML = "";
+  if (!opt.mini) riderWave = null;
   const now = Date.now() / 1000;
   const start = timeline?.start ?? S.sessionStart ?? now;
   const span = Math.min(210 * 60, Math.max(60 * 60, (now - start) / 0.82));
@@ -225,8 +226,9 @@ function drawTimeline(svg, opt) {
     const defs = el("defs", {}, svg);
     el("rect", { x: fx0, y: 0, width: fx1 - fx0, height: H }, el("clipPath", { id: clipId }, defs));
     const g = el("g", { "clip-path": `url(#${clipId})` }, svg);
-    const run = el("g", { class: "beat-run", style: `--period:${-period}px` }, g);
+    const run = el("g", { "data-period": period }, g);
     const mid = (top + bot) / 2, amp = Math.min(34, (bot - top) * 0.32);
+    if (!opt.mini) riderWave = { period, amp };
     el("path", { d: sinePath(fx0, fx1, mid, amp, period), stroke: MOODS[mood].c, "stroke-width": opt.mini ? 1.5 : 2, fill: "none" }, run);
   }
 
@@ -264,6 +266,24 @@ function drawTimeline(svg, opt) {
   el("rect", { x: X(now), y: top - (opt.mini ? 2 : 14), width: 2, height: bot - top + (opt.mini ? 12 : 23), fill: MOODS[mood].c }, svg);
   return { X, now, top, bot, x0, start };
 }
+
+// One clock moves the waves and the mascot riding the big one, so they stay in step.
+// The wave scrolls left one wavelength per beat; the point under the mascot then rises
+// and falls as amp·sin(2π·phase), and the mascot tilts with the slope there.
+const BEAT_MS = 1600;
+let riderWave = null;
+function beat(t) {
+  const ph = (t % BEAT_MS) / BEAT_MS, a = 2 * Math.PI * ph;
+  document.querySelectorAll(".tab.on g[data-period]").forEach((g) => g.setAttribute("transform", `translate(${(-ph * g.dataset.period).toFixed(2)} 0)`));
+  const r = $("rider");
+  if (riderWave) {
+    const { amp, period } = riderWave;
+    const deg = Math.max(-35, Math.min(35, Math.atan((amp * 2 * Math.PI / period) * Math.cos(a)) * 180 / Math.PI));
+    r.style.transform = `translateY(${(amp * Math.sin(a)).toFixed(2)}px) rotate(${deg.toFixed(1)}deg)`;
+  } else r.style.transform = "";
+  requestAnimationFrame(beat);
+}
+if (!reduced) requestAnimationFrame(beat);
 
 function drawAllTimelines() {
   if (!S) return;
