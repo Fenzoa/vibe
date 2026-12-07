@@ -763,6 +763,16 @@
     }
 
     /* Add rows */
+
+    /* Spotify panel (interim; replaced in the redesign) */
+    .sp-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 10px; padding: 6px 0; }
+    .sp-row label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .sp-row select {
+      width: 100%; border-radius: var(--radius-md); border: 1px solid var(--border);
+      padding: 7px 9px; background: #020617; color: var(--text);
+      font-family: var(--mono); font-size: 12px;
+    }
+    .sp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
     .add-row {
       display: flex;
       gap: 8px;
@@ -1370,6 +1380,40 @@
         <!-- Track rows injected here by JS -->
         <div id="track-list" class="track-list"></div>
 
+        <div class="sec-label" style="margin-top:18px">Spotify</div>
+        <div class="card" id="sp-card">
+          <div class="sp-head">
+            <div>
+              <div class="toggle-label" id="sp-status">Not set up</div>
+              <div class="toggle-sub" id="sp-sub">Add your Spotify Client ID to connect.</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn" id="sp-prev" onclick="spControl('previous')" hidden>⏮</button>
+              <button class="btn" id="sp-next" onclick="spControl('next')" hidden>⏭</button>
+              <button class="btn" id="sp-connect" onclick="spConnect()" hidden>Connect</button>
+            </div>
+          </div>
+          <div class="add-row" id="sp-setup" hidden>
+            <input id="sp-cid" type="text" placeholder="Spotify Client ID" autocomplete="off" />
+            <button class="btn" onclick="spSaveCid()">Save</button>
+          </div>
+          <div id="sp-moods" hidden></div>
+          <div class="toggle-row" id="sp-toggles" hidden>
+            <div>
+              <div class="toggle-label">Use Spotify</div>
+              <div class="toggle-sub">Off: always play the local mood folders</div>
+            </div>
+            <label class="toggle"><input id="tog-sp-enabled" type="checkbox" onchange="safeCall('set_spotify_enabled', this.checked)" /><span class="sl"></span></label>
+          </div>
+          <div class="toggle-row" id="sp-toggles2" hidden>
+            <div>
+              <div class="toggle-label">Shuffle</div>
+              <div class="toggle-sub">Shuffle the playlist when a mood starts</div>
+            </div>
+            <label class="toggle"><input id="tog-sp-shuffle" type="checkbox" onchange="safeCall('set_spotify_shuffle', this.checked)" /><span class="sl"></span></label>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div>
             <div class="sec-label">Binaural layer</div>
@@ -1784,6 +1828,7 @@
 
     // ───────────────── applyState (Python → UI) ─────────────────
     function applyState(s) {
+      renderSpotify(s.spotify);
       if (!s) return;
 
       // Header vibe
@@ -2301,6 +2346,96 @@
         </div>`;
       if (bar) bar.textContent = "▶  " + currentTrack;
     }
+
+
+    // ── Spotify (interim panel) ───────────────────────────────────────────────
+    const MOODS = ["Focus", "Chill", "Happy", "Stress", "Sleep"];
+    let spPlaylists = null;
+    let spLoading = false;
+    let spLastKey = "";
+
+    function renderSpotify(sp) {
+      if (!sp) return;
+      const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+      const connected = sp.setUp && !["not set up", "not connected", "waiting for login in browser"].includes(sp.status)
+        && !String(sp.status).startsWith("login failed");
+      document.getElementById("sp-status").textContent =
+        !sp.setUp ? "Not set up" : connected ? `Connected${sp.user ? " as " + sp.user : ""}` : capital(sp.status);
+      const np = sp.nowPlaying;
+      document.getElementById("sp-sub").textContent =
+        !sp.setUp ? "Add your Spotify Client ID to connect." :
+        !connected ? (sp.status === "waiting for login in browser" ? "Finish the login in your browser." : "Connect to pick a playlist for each mood.") :
+        np ? `${np.playing ? "Playing" : "Paused"}: ${np.title}${np.artist ? " — " + np.artist : ""}` :
+        sp.active ? capital(sp.status) : `Status: ${sp.status}. Moods without a playlist use local music.`;
+      show("sp-setup", !sp.setUp);
+      show("sp-connect", sp.setUp);
+      document.getElementById("sp-connect").textContent = connected ? "Disconnect" : "Connect";
+      document.getElementById("sp-connect").onclick = connected ? spDisconnect : spConnect;
+      show("sp-prev", connected && sp.active);
+      show("sp-next", connected && sp.active);
+      show("sp-moods", connected);
+      show("sp-toggles", connected);
+      show("sp-toggles2", connected);
+      setToggle("tog-sp-enabled", sp.enabled);
+      setToggle("tog-sp-shuffle", sp.shuffle);
+      if (connected && spPlaylists === null && !spLoading) spLoadPlaylists();
+      const key = JSON.stringify(sp.moodPlaylists) + (spPlaylists ? spPlaylists.length : -1);
+      if (connected && key !== spLastKey) { spLastKey = key; renderMoodRows(sp.moodPlaylists || {}); }
+    }
+
+    function capital(t) { t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); }
+
+    async function spLoadPlaylists() {
+      spLoading = true;
+      const res = await safeCall("spotify_playlists");
+      spLoading = false;
+      if (res && res.ok) { spPlaylists = res.playlists; spLastKey = ""; renderSpotify(vibeState.spotify); }
+      else if (res) toast("Couldn't load playlists: " + res.error, true);
+    }
+
+    function renderMoodRows(map) {
+      const box = document.getElementById("sp-moods");
+      box.innerHTML = "";
+      for (const mood of MOODS) {
+        const row = document.createElement("div");
+        row.className = "sp-row";
+        const lab = document.createElement("label");
+        lab.textContent = mood;
+        lab.htmlFor = "sp-sel-" + mood;
+        const sel = document.createElement("select");
+        sel.id = "sp-sel-" + mood;
+        sel.add(new Option("Local music", ""));
+        const cur = map[mood];
+        let found = false;
+        for (const p of spPlaylists || []) {
+          const label = p.count != null ? `${p.name} (${p.count})` : p.name;
+          const o = new Option(label, p.uri);
+          if (cur && cur.uri === p.uri) { o.selected = true; found = true; }
+          sel.add(o);
+        }
+        if (cur && !found) { const o = new Option(cur.name, cur.uri); o.selected = true; sel.add(o); }
+        sel.onchange = async () => {
+          const opt = sel.options[sel.selectedIndex];
+          const name = opt.value ? (spPlaylists.find((p) => p.uri === opt.value) || {}).name || opt.text : "";
+          const res = await safeCall("set_mood_playlist", mood, opt.value, name);
+          if (res && !res.ok) toast(res.error, true);
+        };
+        row.append(lab, sel);
+        box.append(row);
+      }
+    }
+
+    async function spSaveCid() {
+      const v = document.getElementById("sp-cid").value.trim();
+      const res = await safeCall("spotify_set_client_id", v);
+      if (res && !res.ok) toast(res.error, true); else toast("Client ID saved");
+    }
+    async function spConnect() {
+      const res = await safeCall("spotify_connect");
+      if (res && !res.ok) toast(res.error, true); else toast("Log in to Spotify in your browser");
+    }
+    async function spDisconnect() { spPlaylists = null; await safeCall("spotify_disconnect"); }
+    async function spControl(a) { await safeCall("spotify_control", a); }
 
     async function skipTrack() {
       const res = await safeCall("skip_track");

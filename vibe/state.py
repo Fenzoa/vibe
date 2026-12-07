@@ -58,6 +58,18 @@ class AppState:
     current_track: Optional[str] = None
     skip_requested: bool = False
 
+    # Spotify (persisted)
+    spotify_client_id: str = ""
+    spotify_enabled: bool = True
+    spotify_shuffle: bool = True
+    # mood -> {"uri": ..., "name": ...}
+    mood_playlists: dict[str, dict[str, str]] = field(default_factory=dict)
+    # Spotify (runtime)
+    spotify_status: str = "not set up"
+    spotify_user: Optional[str] = None
+    spotify_active: bool = False      # Vibe is playing a Spotify playlist (local music stays off)
+    now_playing: Optional[dict[str, Any]] = None
+
     # Blocker
     dnd_enabled: bool = True
     hide_panel: bool = False
@@ -121,6 +133,8 @@ class AppState:
                     value = value.value
                 elif isinstance(value, list):
                     value = list(value)
+                elif isinstance(value, dict):
+                    value = {k: dict(v) for k, v in value.items()}
                 out[name] = value
         return out
 
@@ -158,6 +172,14 @@ def _coerce(name: str, value: Any, default: Any) -> Any:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise TypeError("expected number")
         return max(0.0, min(1.0, float(value)))
+    if isinstance(default, dict):
+        if not isinstance(value, dict) or not all(
+            isinstance(k, str) and isinstance(v, dict)
+            and all(isinstance(x, str) and isinstance(y, str) for x, y in v.items())
+            for k, v in value.items()
+        ):
+            raise TypeError("expected mapping of mood -> {uri, name}")
+        return {k: dict(v) for k, v in value.items()}
     if isinstance(default, list):
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise TypeError("expected list of strings")

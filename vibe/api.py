@@ -19,8 +19,9 @@ PUSH_INTERVAL_S = 0.8
 
 
 class VibeAPI:
-    def __init__(self, state: Any) -> None:
+    def __init__(self, state: Any, spotify: Any = None) -> None:
         self._state = state
+        self._spotify = spotify
         # Leading underscore: pywebview does not expose these to JS.
         self._window: Optional["webview.Window"] = None
         self._push_thread: Optional[threading.Thread] = None
@@ -93,6 +94,16 @@ class VibeAPI:
             "unlockCount": s.unlock_count,
             "unlockMinutes": s.unlock_minutes,
             "sessionElapsed": f"{h:02d}:{m:02d}:{sec:02d}",
+            "spotify": {
+                "setUp": bool(s.spotify_client_id),
+                "status": s.spotify_status,
+                "user": s.spotify_user,
+                "enabled": s.spotify_enabled,
+                "shuffle": s.spotify_shuffle,
+                "active": s.spotify_active,
+                "nowPlaying": s.now_playing,
+                "moodPlaylists": {k: dict(v) for k, v in s.mood_playlists.items()},
+            },
         }
 
     def get_state(self) -> dict[str, Any]:
@@ -160,6 +171,71 @@ class VibeAPI:
         with self._state.lock:
             self._state.infinite_loop = bool(enabled)
         return self._changed()
+
+    # ── spotify ──────────────────────────────────────────────────────────────
+
+    def spotify_set_client_id(self, client_id: str) -> dict[str, Any]:
+        cid = (client_id or "").strip()
+        if cid and (len(cid) != 32 or not all(c in "0123456789abcdef" for c in cid.lower())):
+            return {"ok": False, "error": "A Spotify Client ID is 32 letters and digits."}
+        with self._state.lock:
+            self._state.spotify_client_id = cid
+        return self._changed()
+
+    def spotify_connect(self) -> dict[str, Any]:
+        if self._spotify is None:
+            return {"ok": False, "error": "Spotify unavailable"}
+        if not self._state.spotify_client_id:
+            return {"ok": False, "error": "Add your Spotify Client ID first."}
+        self._spotify.request("login")
+        return {"ok": True}
+
+    def spotify_disconnect(self) -> dict[str, Any]:
+        if self._spotify is not None:
+            self._spotify.request("logout")
+        return {"ok": True}
+
+    def spotify_playlists(self) -> dict[str, Any]:
+        if self._spotify is None:
+            return {"ok": False, "error": "Spotify unavailable", "playlists": []}
+        try:
+            return {"ok": True, "playlists": self._spotify.list_playlists()}
+        except Exception as e:
+            log.warning("Listing playlists failed: %s", e)
+            return {"ok": False, "error": str(e), "playlists": []}
+
+    def set_mood_playlist(self, vibe: str, uri: str = "", name: str = "") -> dict[str, Any]:
+        try:
+            mood = Vibe(vibe).value
+        except ValueError:
+            return {"ok": False, "error": f"Unknown vibe '{vibe}'"}
+        with self._state.lock:
+            if uri:
+                if not uri.startswith("spotify:"):
+                    return {"ok": False, "error": "Not a Spotify URI"}
+                self._state.mood_playlists[mood] = {"uri": uri, "name": name or uri}
+            else:
+                self._state.mood_playlists.pop(mood, None)
+        return self._changed()
+
+    def set_spotify_enabled(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.spotify_enabled = bool(enabled)
+        return self._changed()
+
+    def set_spotify_shuffle(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.spotify_shuffle = bool(enabled)
+        if self._spotify is not None:
+            self._spotify.request("restart")
+        return self._changed()
+
+    def spotify_control(self, action: str) -> dict[str, Any]:
+        if action not in ("play", "pause", "next", "previous"):
+            return {"ok": False, "error": f"Unknown action '{action}'"}
+        if self._spotify is not None:
+            self._spotify.request("control", action)
+        return {"ok": True}
 
     # ── desktop ──────────────────────────────────────────────────────────────
 

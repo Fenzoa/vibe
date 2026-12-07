@@ -52,3 +52,19 @@ def test_internal_objects_hidden_from_js():
     api = VibeAPI(AppState())
     public = [n for n in vars(api) if not n.startswith("_")]
     assert public == []
+
+
+def test_spotify_client_id_validation_and_playlist_mapping():
+    api = VibeAPI(AppState())
+    assert not api.spotify_set_client_id("nope")["ok"]
+    assert api.spotify_set_client_id("f" * 32)["ok"]
+    assert api.set_mood_playlist("Focus", "spotify:playlist:abc", "Deep")["ok"]
+    assert not api.set_mood_playlist("Focus", "https://evil", "x")["ok"]
+    assert not api.set_mood_playlist("Party", "spotify:playlist:abc")["ok"]
+    saved = config.load()
+    assert saved["spotify_client_id"] == "f" * 32
+    assert saved["mood_playlists"] == {"Focus": {"uri": "spotify:playlist:abc", "name": "Deep"}}
+    api.set_mood_playlist("Focus", "")
+    assert config.load()["mood_playlists"] == {}
+    snap = api.get_state()["spotify"]
+    assert snap["setUp"] and snap["moodPlaylists"] == {}

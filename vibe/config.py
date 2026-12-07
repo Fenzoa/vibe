@@ -74,6 +74,10 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "ambient_reminders",
     "ambient_reminder_min",
     "unlock_minutes",
+    "spotify_client_id",
+    "spotify_enabled",
+    "spotify_shuffle",
+    "mood_playlists",
 )
 
 

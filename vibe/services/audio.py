@@ -135,6 +135,41 @@ def make_binaural_sound(wave: str) -> Optional["pygame.mixer.Sound"]:
         return None
 
 
+# ── Streaming music player ────────────────────────────────────────────────────
+
+class MusicStream:
+    """pygame.mixer.music behind the small Channel-like interface the module
+    uses. Streams from disk instead of decoding whole files into memory."""
+
+    def set_volume(self, v: float) -> None:
+        pygame.mixer.music.set_volume(v)
+
+    def get_busy(self) -> bool:
+        return bool(pygame.mixer.music.get_busy())
+
+    def fadeout(self, ms: int) -> None:
+        pygame.mixer.music.fadeout(ms)
+
+    def play_file(self, path: Path) -> None:
+        pygame.mixer.music.load(str(path))
+        pygame.mixer.music.play()
+
+
+SPOTIFY_LIVE_STATUSES = {"connected", "playing", "starting Spotify"}
+
+
+def spotify_owns_music(state, vibe: str) -> bool:
+    """True when Spotify plays this mood, so local music must stay silent.
+    Also true in the moment after a mood change, before Spotify reports in."""
+    if getattr(state, "spotify_active", False):
+        return True
+    return bool(
+        getattr(state, "spotify_enabled", False)
+        and (getattr(state, "mood_playlists", {}) or {}).get(vibe)
+        and getattr(state, "spotify_status", "") in SPOTIFY_LIVE_STATUSES
+    )
+
+
 # ── Playlist ──────────────────────────────────────────────────────────────────
 
 class Playlist:
@@ -191,7 +226,7 @@ class SonicModule:
     def __init__(self, state) -> None:
         self.state = state
 
-        self.music_ch:   Optional["pygame.mixer.Channel"] = None
+        self.music_ch:   Optional[MusicStream] = None
         self.binaural_ch: Optional["pygame.mixer.Channel"] = None
         self.ambient_ch: Optional["pygame.mixer.Channel"] = None
 
@@ -217,7 +252,7 @@ class SonicModule:
                 self.state.wait(5)
             return
 
-        self.music_ch    = pygame.mixer.Channel(0)
+        self.music_ch    = MusicStream()
         self.binaural_ch = pygame.mixer.Channel(1)
         self.ambient_ch  = pygame.mixer.Channel(2)
 
@@ -261,8 +296,13 @@ class SonicModule:
         if wave != self.current_wave:
             self._restart_binaural_thread()
 
-        # Skip requested from UI (VibeAPI.skip_track sets this flag)
-        if getattr(self.state, "skip_requested", False):
+        spotify = spotify_owns_music(self.state, vibe)
+        if spotify and self.music_ch is not None and self.music_ch.get_busy():
+            self.music_ch.fadeout(600)
+
+        # Skip requested from UI (VibeAPI.skip_track sets this flag).
+        # While Spotify plays, the Spotify service handles skip instead.
+        if not spotify and getattr(self.state, "skip_requested", False):
             with self.state.lock:
                 self.state.skip_requested = False
             if (
@@ -275,7 +315,8 @@ class SonicModule:
 
         # Auto-advance music when track finishes
         if (
-            self.music_ch is not None
+            not spotify
+            and self.music_ch is not None
             and not self.music_ch.get_busy()
             and self.playlist is not None
             and self.playlist.has_tracks
@@ -301,7 +342,8 @@ class SonicModule:
         av = 0.0 if self.state.muted else float(self.state.ambient_volume)
 
         self.playlist = Playlist(vibe)
-        if self.playlist.has_tracks and self.music_ch is not None:
+        if (self.playlist.has_tracks and self.music_ch is not None
+                and not spotify_owns_music(self.state, vibe)):
             self._fadeout_music(ms=800)
             self._play_next_track(mv)
 
@@ -330,8 +372,7 @@ class SonicModule:
         if track is None:
             return
         try:
-            sound = pygame.mixer.Sound(str(track))
-            self.music_ch.play(sound)
+            self.music_ch.play_file(track)
             self.music_ch.set_volume(volume)
             # Expose the current track name to the UI via shared state
             self.state.current_track = track.stem
