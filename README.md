@@ -1,38 +1,89 @@
 # vibe
-**So vibe is a proactive discipline inducer as well as tracker for your Linux desktop**
 
-The main goal of the project is to let you control your distrations and increase your attention span by using music,visual themes and security measures to break the dopamine cycle.
+**A proactive discipline inducer and tracker for your Linux desktop.**
 
-**==REQUIREMENTS==**
+Vibe helps you control distractions and stretch your attention span. Pick a mood and your whole desktop follows it: wallpaper, theme, screen warmth, music and a binaural tone. If you open an app you said you'd stay away from, a Guardian screen steps in and asks you to read a passage from a good book first.
 
-Linux Mint 21+ with the Cinnamon desktop on X11 (the Linux port is in progress on the `linux-port` branch)
+## What it does
 
-Python 3.11 or newer
+- **Five moods:** Focus, Chill, Happy, Stress and Sleep. Each one has its own wallpaper, Mint-Y theme colour, screen warmth (Night Light), binaural wave and music.
+- **Music:** a Spotify playlist per mood (Premium needed), played on the Spotify app, spotatui or another device. If you'd rather not use Spotify, local songs from `assets/audio/music/<mood>/` play instead.
+- **Binaural tone and ambient layer**, each with its own volume, mixed under the music.
+- **Guardian:** watches for apps on your list (Discord and Steam, for example). When one opens, a full-screen pause appears. Pick one of three modes:
+  - **Gentle:** a 10 second pause, then your choice.
+  - **Firm:** a 30 second pause before you can unlock.
+  - **Oath:** type the passage word for word to unlock.
 
-No admin/root rights needed
+  Unlocking allows the app for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
+- **Session timeline:** one bar per minute showing how much of that minute you were at the keyboard, with every Guardian catch marked on it. The week's history ranks your moods.
+- **Leaves no trace:** your original desktop settings are saved when Vibe starts and put back when it quits, even after a crash.
 
-**--First Launch--**
+## Requirements
+
+- Linux Mint 21 or newer, Cinnamon desktop, X11
+- Python 3.11 or newer
+- No root rights, except to install the system packages once
+
+## Install
 
 ```bash
-sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1 python3-dbus
-python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m vibe --dry-run   # try it without changing your desktop
-.venv/bin/python -m vibe             # normal run
+git clone https://github.com/Fenzoa/vibe.git
+cd vibe
+./install.sh
 ```
 
-Settings are saved in `~/.config/vibe`, history in `~/.local/share/vibe`, and the log in `~/.local/state/vibe/vibe.log`.
+If system packages are missing, the script prints the `sudo apt install ...` line to run, then you run `./install.sh` again. It sets up a Python environment inside the folder and adds Vibe to your menu. Vibe runs from this folder, so keep it where it is, or run `./install.sh` again after moving it.
 
-**//FEATURES\\**
-1.You can choose music that plays based on the preset moods based on the music files present in the folder.
+- `./install.sh --autostart` also starts Vibe when you log in.
+- `./install.sh --uninstall` removes the menu entry, icon and autostart. Your settings and history stay.
 
-2.Apps get blocked and terminated forcing you to stay focuesed to your tasks the apps that get blocked can be changed in the guardian app
+## Run
 
-3.Binural audio is used to stimulate the brain into staying in the preset mood and also relax it
+Open **Vibe** from the menu, or:
 
-4.The guardian screen has a special feature that breaks the dopamine cycle check it out and see how it feels like.
+```bash
+./vibe.sh             # normal run
+./vibe.sh --dry-run   # test mode: everything works, but your desktop is left alone
+```
 
-more features coming soon in the next release....
+The menu entry also offers test mode on right-click.
 
-**{CREDITS}**
-The wallpapers are from the website pexels.com
+Other options:
+
+| Option | What it does |
+|---|---|
+| `--debug` | verbose log and the web inspector |
+| `--test-guardian [APP]` | show the Guardian a few seconds after start, for a pretend app |
+| `--restore` | put back desktop settings left behind by a crash, then exit |
+
+## Spotify (optional)
+
+1. Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard).
+2. Add `http://127.0.0.1:8888/callback` as its redirect URI.
+3. In Vibe, open **Setup**, paste the app's Client ID and save.
+4. Press **Connect** and approve Vibe in your browser.
+5. In **Sound**, pick a playlist for each mood and the device to play on.
+
+Spotify keeps new developer apps in development mode, so each person who uses Vibe brings their own Client ID. It is stored only in `~/.config/vibe/config.json`.
+
+## Where things are kept
+
+| What | Where |
+|---|---|
+| Settings | `~/.config/vibe/config.json` |
+| History (sessions, activity, Guardian events) | `~/.local/share/vibe/analytics.db` |
+| Log | `~/.local/state/vibe/vibe.log` |
+
+## Development
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+.venv/bin/python tools/verify_passages.py   # re-check every passage against Project Gutenberg
+```
+
+## Credits
+
+Wallpapers are from [Pexels](https://www.pexels.com). Fonts are Darumadrop One and Red Hat Mono, under the SIL Open Font License. Passages are public-domain texts from Project Gutenberg. Details are in [ASSETS.md](ASSETS.md).
+
+Vibe is released under the [MIT License](LICENSE).

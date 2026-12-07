@@ -156,32 +156,32 @@ Accent per mood: Focus → Purple, Chill → Blue, Happy → Sand, Stress → Re
 - Minutes are added per session ID. Unfinished sessions are closed at startup.
 - Views: today / this week, time per mood, intercepts and unlocks per app, Guardian outcomes (stayed / unlocked / closed).
 
-## 6. UI redesign — "Instrument panel"
+## 6. UI redesign: data field × character catalogue
 
-Direction: like a piece of audio hardware. A single screen at 1080×720 (minimum 900×620), with no tabs for the main controls.
+The first direction ("instrument panel": audio hardware, amber signal colour) was mocked up and rejected. The approved direction, built in phase 5:
 
-- **Top strip:** VIBE wordmark, status light, a mood selector shaped like a rotary switch with five detents, the session timer as a segment display, and a stop button.
-- **Channel strip:** four vertical channels: MUSIC (Spotify, fader and transport), TONE (binaural fader and wave switch α/β/θ/δ), AMBIENT (fader and track), GUARD (mode switch, on light, intercept counter).
-- **Lower deck:** the block list as a patch bay (one row per app, with an on light) and a weekly meter bank instead of the bar chart.
-- **Settings drawer:** desktop toggles, Spotify login, playlist per mood, books and passages.
-- **Visual system:** near-black panel with subtle grain, hairline borders, mono labels in small caps, **one signal colour** (amber) for active states. The mood colour appears only on the mood selector and the status light. No gradients, glow or emoji. Bundled fonts: IBM Plex Mono and IBM Plex Sans (OFL).
-- **Guardian overlay** in the same style: dark, a large serif quote (this is the one place a serif is used), mode-specific controls.
-- **Accessibility:** keyboard-operable faders and switches, visible focus, AA contrast, reduced-motion support.
-- **Process:** finalise one reference mockup with you, then build section by section with before/after screenshots.
+- **Two worlds fused:** a black-and-white data field in the spirit of Ryoji Ikeda's datamatics (barcodes, mono figures, hairlines) and a Japanese character-goods catalogue (one mascot per mood, numbered and ranked).
+- **Colour rule:** black and white carry the data. Only the current mood's character is in colour; the others are dithered. Yellow belongs to the Guardian alone (Happy is pink for that reason).
+- **Session tab:** a timeline with one bar per minute, sized by time at the keyboard (Cinnamon idle monitor), Guardian catches marked on it, and the mood mascot riding the binaural wave into the time still ahead. Below it, the five mascots ranked by minutes this week.
+- **Other tabs:** Sound, Guard, Desk, Log and Setup. Each opens with a strip that repeats the mood, the timeline and the timer.
+- **Guardian popup:** the caught app printed on a yellow ticket with a barcode made from its name, the passage in mono so the oath can be followed letter by letter, and a draining barcode for the pause. Reminders wear the mood's colour.
+- **Type:** Darumadrop One for display, Red Hat Mono for everything else. Both are bundled (OFL).
+- **Motion:** per-mascot idle loops, the scan line, the scrolling wave, and blinking new catches. All of it stops under reduced motion.
+- **Files:** `vibe/ui/index.html`, `vibe.css`, `vibe.js`, `guardian.html`, `fonts.css`. The concept mock is `.impeccable/mocks/concept/sections.html`.
 
 ## 7. Phases
 
 Each phase ends in a runnable state and a commit on `linux-port`.
 
-| # | Phase | Contents | Done when |
-|---|---|---|---|
-| 0 | Setup | venv, `requirements.txt`, `--dry-run`, logging/config paths, pytest scaffold | `python -m vibe --dry-run` opens the old dashboard on Linux |
-| 1 | Core fixes | Push-update fix, analytics accounting, clean shutdown, saved settings, binaural fade/volume, ambient lookup | Tests pass; the dashboard shows the timer ticking live |
-| 2 | Linux desktop layer | `platform/cinnamon.py` with save/restore + crash recovery, theme service, DND and panel autohide | Switching mood changes the desktop; quit **and** `kill -9` both end with your original desktop back |
-| 3 | Blocker + Guardian | Linux process matching, unlock grants, kill mode, overlay as pywebview window, oath exit, verified quotes | Launching a blocked app shows the overlay once; unlocking allows the app for N min |
-| 4 | Spotify | PKCE login, playlist list, playlist per mood, Web API playback + MPRIS now-playing, local fallback | Switching mood starts the right playlist; the music fader moves Spotify's volume |
-| 5 | UI redesign | Instrument-panel UI per §6, split files, local fonts, every control real | Approved mockup matched; no dead controls |
-| 6 | Packaging + docs | `install.sh`, `.desktop` file, optional autostart, README rewrite, asset licences | A fresh install on Mint works from the README alone |
+| # | Phase | Contents | Done when | Status |
+|---|---|---|---|---|
+| 0 | Setup | venv, `requirements.txt`, `--dry-run`, logging/config paths, pytest scaffold | `python -m vibe --dry-run` opens the old dashboard on Linux | done |
+| 1 | Core fixes | Push-update fix, analytics accounting, clean shutdown, saved settings, binaural fade/volume, ambient lookup | Tests pass; the dashboard shows the timer ticking live | done |
+| 2 | Linux desktop layer | `platform/cinnamon.py` with save/restore + crash recovery, theme service, DND and panel autohide | Switching mood changes the desktop; quit **and** `kill -9` both end with your original desktop back | done |
+| 3 | Blocker + Guardian | Linux process matching, unlock grants, kill mode, overlay as pywebview window, oath exit, verified quotes | Launching a blocked app shows the overlay once; unlocking allows the app for N min | done |
+| 4 | Spotify | PKCE login, playlist list, playlist per mood, Web API playback + MPRIS now-playing, local fallback | Switching mood starts the right playlist; the music fader moves Spotify's volume | done (spotatui as the player) |
+| 5 | UI redesign | New UI per §6, split files, local fonts, every control real | Approved mockup matched; no dead controls | done (data field × catalogue, §6) |
+| 6 | Packaging + docs | `install.sh`, `.desktop` file, optional autostart, README rewrite, asset licences | A fresh install on Mint works from the README alone | done; fresh-machine check pending |
 
 Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase 5 two to three sessions with review rounds, phase 6 one session.
 
@@ -197,5 +197,5 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 - **Night Light may not apply on demand** (it follows its schedule). Fallback: `xrandr --gamma`. Decide after a test in phase 2.
 - **Spotify developer apps** are limited to allow-listed users in development mode. Fine for personal use; sharing Vibe would mean each user brings their own client ID.
 - **Wayland:** the full-screen overlay and gamma fallback rely on X11. If Mint moves Cinnamon to Wayland later, the overlay becomes easier to dismiss.
-- **Repo ownership:** is `Fenzoa/vibe` yours? It decides whether we push the branch and open a PR, or keep a fork.
-- **Music licences** for the bundled MP3s are unknown.
+- **Repo ownership:** settled: `Fenzoa/vibe` is yours.
+- **Music licences:** settled: you supplied the bundled MP3s and they are free to use (recorded in ASSETS.md).
