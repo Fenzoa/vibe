@@ -73,7 +73,7 @@ class AppState:
     now_playing: Optional[dict[str, Any]] = None
 
     # Global shortcuts (Cinnamon custom keybindings)
-    shortcuts_enabled: bool = False
+    shortcuts_enabled: bool = True     # written as Cinnamon custom keybindings at start
     shortcuts_prefix: str = "ctrl-alt"
     tray_enabled: bool = True
     notify_kinds: list[str] = field(default_factory=lambda: ["mood", "pause", "summary"])

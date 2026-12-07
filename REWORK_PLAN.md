@@ -193,7 +193,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 1 | Moods as data: `vibe/moods.py` registry, custom moods (up to 8), Moods editor tab, user music and wallpaper folders | done |
 | 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
 | 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
-| 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks pending |
+| 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks passed 2026-12-08 (start-by-shortcut not seen in the log) |
 | 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
 | 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
 
@@ -218,6 +218,8 @@ Stage 4 notes:
 - **Shortcuts:** default prefix **Ctrl+Alt**, not the planned Super+Alt: on this machine the user's own "streamdeck stop" is bound to Super+Alt itself (`<Super>Alt_L` and `<Alt>Super_L`), which would fire on every Super+Alt key, and Super+Alt+0 is Cinnamon's magnifier zoom reset. The clash check reads every keybinding schema plus custom entries and also flags modifier-only bindings. Shortcuts follow the Moods tab order (not the catalogue ranking, which changes).
 - **Panel icon:** the mascot is cut from `index.html`'s `<symbol>` (animations and the web-font "z" removed) into `~/.cache/vibe/icons/`. Closing the window hides it while the icon is on; pywebview's `closing` handler returning False cancels the close, and a real quit is told apart because `state.running` is already False.
 - **Notifications under DND:** Cinnamon's message tray drops every notification, critical included, while `display-notifications` is false (`messageTray.js` `_updateState`). So the plan's fallback is used: notices flash as the panel label. The quit summary is sent after the desktop is restored.
+- Shortcuts are **on by default** (user's choice, 2026-12-08), written at every start, so a new mood gets its key straight away.
+- Live check 2026-12-08: Ctrl+Alt+2/3 switched mood from outside, Ctrl+Alt+0 paused, Ctrl+Alt+V showed the hidden window, notifications appeared with DND off, panel icon left click, menu and close-to-hide worked; desktop restored exactly. Pressing Ctrl+Alt+1 with Vibe closed (should start it) left no trace in the log; still to confirm. Two fixes came out of it: Spotify's refused pause (nothing playing) was retried every 30 s, and the first mood change re-wrote every shortcut.
 - Found in the dry-run: pywebview's `evaluate_js` wrapper declares `var value` and `var keys` globally, so a top-level `let keys` in `vibe.js` made every state push fail. A test now reads those names from pywebview and checks `vibe.js` against them.
 
 ## 8. Testing

@@ -222,6 +222,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         # the moods or the folder may have changed since last time
         threading.Thread(target=shortcuts.sync, args=(state, keys), name="Shortcuts", daemon=True).start()
     api = VibeAPI(state, spotify, desktop=desktop, original=original, hooks=hooks, shortcuts=keys)
+    if state.shortcuts_enabled:
+        api._shortcut_moods = state.moods.names()  # synced above; only a mood edit re-syncs
     window = webview.create_window(
         title="Vibe",
         url=index.as_uri(),
