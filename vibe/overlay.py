@@ -54,7 +54,7 @@ class WebviewOverlay:
             on_top=True,
             frameless=True,
             focus=True,
-            background_color="#0c0c0d",
+            background_color="#000000",
         )
         if win is None:
             raise RuntimeError("create_window returned None")

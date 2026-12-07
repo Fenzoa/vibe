@@ -1,199 +1,238 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
+<meta charset="utf-8">
 <title>Vibe Guardian</title>
+<link rel="stylesheet" href="fonts.css">
 <style>
   :root {
-    --bg: #0c0c0d;
-    --panel: #121214;
-    --line: #26262a;
-    --text: #e9e6df;
-    --dim: #8b8880;
-    --faint: #4a4844;
-    --signal: #f2a93b;
-    --signal-ink: #1a1206;
-    --error: #e5604f;
-    --mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
-    --sans: "IBM Plex Sans", "Ubuntu", "DejaVu Sans", system-ui, sans-serif;
-    --serif: "IBM Plex Serif", "DejaVu Serif", Georgia, serif;
+    --k: #000; --w: #fff; --dim: #8a8a8a; --faint: #555; --line: #262626;
+    --guard: #ffd23f; --guard-ink: #3d2f00; --danger: #ff6a3d;
+    --band: var(--guard); --band-ink: #000; --band-sub: var(--guard-ink);
+    --disp: "Darumadrop One", sans-serif; --mono: "Red Hat Mono", "Noto Sans Mono", monospace;
   }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font: 15px/1.5 var(--sans);
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    user-select: none;
-    -webkit-font-smoothing: antialiased;
-  }
-  body::before {
-    /* fine grain, like a powder-coated faceplate */
-    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .05;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-  .label {
-    font: 500 11px/1 var(--mono);
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    color: var(--dim);
-  }
-  header, footer {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 22px 40px;
-  }
-  header { border-bottom: 1px solid var(--line); }
-  footer { border-top: 1px solid var(--line); }
-  .lamp {
-    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-    background: var(--signal); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35);
-    margin-right: 10px; vertical-align: 1px;
-  }
-  main {
-    width: min(780px, calc(100vw - 80px));
-    margin: auto;
-    padding: 40px 0;
-  }
-  .event { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-  .chip {
-    font: 500 12px/1 var(--mono); color: var(--text);
-    border: 1px solid var(--line); background: var(--panel);
-    padding: 7px 10px; border-radius: 3px;
-  }
-  .lede { color: var(--dim); margin: 0 0 44px; }
-  blockquote {
-    margin: 0;
-    font: 400 clamp(24px, 2.6vw, 34px)/1.42 var(--serif);
-    color: var(--text);
-    text-wrap: pretty;
-  }
-  blockquote .ok { color: var(--text); }
-  blockquote .bad { color: var(--error); text-decoration: underline; text-decoration-thickness: 1px; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { color: var(--w); font: 400 14px/1.5 var(--mono); font-variant-numeric: tabular-nums;
+    display: grid; grid-template-rows: 34px auto 1fr auto; user-select: none; -webkit-font-smoothing: antialiased; }
+  ::selection { background: #fff; color: #000; }
+  .disp { font-family: var(--disp); font-weight: 400; font-size-adjust: .58; }
+  .sub { color: var(--dim); }
+
+  /* top bar, same as the dashboard */
+  .bar { display: flex; align-items: center; gap: 18px; padding: 0 16px; border-bottom: 1px solid #fff; font-size: 12px; }
+  .logo { font-size: 18px; }
+  .tag { align-self: stretch; display: flex; align-items: center; padding: 0 12px; background: var(--band); color: var(--band-ink); font-weight: 700; letter-spacing: .08em; }
+  .bar .r { margin-left: auto; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+
+  /* the ticket: what was caught, printed like a goods tag */
+  .band { background: var(--band); color: var(--band-ink); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 40px;
+    padding: 22px 48px; border-bottom: 1px solid #fff; animation: slide .5s cubic-bezier(.16, 1, .3, 1) both; }
+  .band .app { font-size: clamp(54px, 7vw, 96px); line-height: 1.05; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  .band .facts { display: grid; gap: 3px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  .band .facts span { color: var(--band-sub); }
+  .band .facts b { font-weight: 700; }
+  .code { display: grid; justify-items: end; gap: 4px; font-size: 11px; letter-spacing: .2em; color: var(--band-sub); }
+  .code svg { display: block; height: 64px; width: 220px; }
+
+  /* the passage and the way out */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 80px; padding: 56px 48px 40px; min-height: 0; overflow: auto;
+    width: 100%; max-width: 1560px; margin: 0 auto; align-content: center; }
+  .read { max-width: 30em; font-size: clamp(22px, 2.3vw, 38px); }
+  .lede { color: var(--dim); letter-spacing: .06em; margin-bottom: 26px; text-transform: uppercase; font-size: 12px; }
+  .source { font-size: 14px; }
+  blockquote { font: 400 1em/1.5 var(--mono); text-wrap: pretty; letter-spacing: -.01em; animation: enter .6s .15s cubic-bezier(.16, 1, .3, 1) both; }
+  blockquote .ok { color: #fff; }
+  blockquote .bad { background: var(--danger); color: #000; }
   blockquote .todo { color: var(--faint); }
-  .source { margin: 22px 0 0; color: var(--dim); font-size: 14px; }
-  .source cite { font-style: italic; }
+  .source { margin-top: 22px; color: var(--dim); }
+  .source cite { font-style: normal; color: #fff; }
 
-  .oath { margin-top: 40px; display: none; }
+  .oath { margin-top: 36px; display: none; font-size: 14px; }
   .oath.on { display: block; }
-  .oath textarea {
-    width: 100%; min-height: 96px; resize: none;
-    background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); border-radius: 3px;
-    padding: 14px 16px; font: 15px/1.55 var(--mono);
-    outline: none; user-select: text;
-  }
-  .oath textarea:focus { border-color: var(--dim); }
-  .meter { height: 2px; background: var(--line); margin-top: 10px; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--signal); transition: width .12s linear; }
-  .meta { display: flex; justify-content: space-between; margin-top: 8px; }
+  .oath label { display: block; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; font-size: 12px; margin-bottom: 10px; }
+  textarea { width: 100%; min-height: 110px; resize: none; background: #000; color: #fff; border: 1px solid #fff; padding: 14px 16px;
+    font: 16px/1.55 var(--mono); user-select: text; border-radius: 0; }
+  textarea:focus { outline: 2px solid var(--band); outline-offset: 2px; }
+  .fill { height: 12px; margin-top: 10px; --v: 0%;
+    background: repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 3px) 0 0 / var(--v) 100% no-repeat,
+                repeating-linear-gradient(90deg, #333 0 1px, transparent 1px 4px); transition: background-size .15s linear; }
+  .meta { display: flex; justify-content: space-between; margin-top: 6px; color: var(--dim); font-size: 12px; }
 
-  .actions { display: flex; gap: 12px; margin-top: 40px; flex-wrap: wrap; }
-  button {
-    font: 500 13px/1 var(--mono); letter-spacing: .06em;
-    border-radius: 3px; padding: 14px 18px; cursor: pointer;
-    border: 1px solid var(--line); background: transparent; color: var(--text);
-  }
-  button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
-  button.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
-  button:disabled { cursor: default; color: var(--faint); border-color: var(--line); background: transparent; }
-  .error { color: var(--error); margin-top: 14px; min-height: 1.5em; font-size: 14px; }
-  @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
+  aside { display: grid; align-content: start; gap: 12px; }
+  .clock { border: 1px solid #fff; }
+  .clock .h { display: flex; justify-content: space-between; padding: 8px 12px; color: var(--dim); font-size: 12px; letter-spacing: .08em; border-bottom: 1px solid #333; }
+  .clock .t { font: 700 64px/1 var(--mono); letter-spacing: -.04em; padding: 16px 12px 12px; }
+  .clock.done .t { background: #fff; color: #000; }
+  .drain { height: 16px; margin: 0 12px 14px; --v: 100%;
+    background: repeating-linear-gradient(90deg, var(--band) 0 2px, transparent 2px 4px) 0 0 / var(--v) 100% no-repeat,
+                repeating-linear-gradient(90deg, #333 0 1px, transparent 1px 4px); transition: background-size 1s linear; }
+  button { font: 700 14px/1 var(--mono); letter-spacing: .04em; padding: 16px 18px; cursor: pointer; text-align: left;
+    border: 1px solid #fff; background: #fff; color: #000; border-radius: 0; }
+  button:hover:not(:disabled) { background: var(--band); border-color: var(--band); color: var(--band-ink); }
+  button.ghost { background: #000; color: #fff; }
+  button.ghost:hover:not(:disabled) { background: #1a1a1a; color: #fff; border-color: #fff; }
+  button:disabled { cursor: default; color: var(--faint); border-color: #333; background: #000; }
+  button:focus-visible { outline: 2px solid var(--band); outline-offset: 3px; }
+  .error { color: var(--danger); min-height: 1.5em; font-size: 13px; }
+
+  footer { display: flex; align-items: center; gap: 14px; padding: 12px 48px; border-top: 1px solid #fff; color: var(--dim); font-size: 12px; letter-spacing: .06em; }
+  footer svg { width: 40px; height: 40px; }
+  footer .m { color: #fff; font-size: 16px; letter-spacing: 0; }
+  footer .r { margin-left: auto; text-transform: uppercase; }
+
+  .mz { transform-box: fill-box; transform-origin: 50% 80%; }
+  .mz-Focus { animation: nod 3.2s ease-in-out infinite; }
+  .mz-Chill { animation: melt 4s ease-in-out infinite; }
+  .mz-Happy { animation: hop .9s cubic-bezier(.3, 0, .3, 1) infinite; }
+  .mz-Stress { animation: shake .25s steps(2) infinite; }
+  .mz-Sleep { animation: drift 5s ease-in-out infinite; }
+  @keyframes nod { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-6deg); } 86% { transform: rotate(4deg); } }
+  @keyframes melt { 50% { transform: scale(1.08, .9); } }
+  @keyframes hop { 0%, 100% { transform: translateY(0) scale(1.05, .95); } 45% { transform: translateY(-6px) scale(.97, 1.03); } }
+  @keyframes shake { 50% { transform: translateX(1.5px) rotate(1deg); } }
+  @keyframes drift { 50% { transform: translateY(-4px) rotate(-4deg); } }
+  @keyframes slide { from { clip-path: inset(0 100% 0 0); } }
+  @keyframes enter { from { opacity: 0; filter: blur(3px); } }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; gap: 32px; } .code { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-  <header>
-    <span class="label"><span class="lamp"></span>Vibe / Guardian</span>
-    <span class="label" id="mode-label"></span>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- mascots: same drawings as index.html -->
+  <symbol id="m-Focus" viewBox="0 0 130 130"><circle cx="65" cy="72" r="46" style="fill:var(--mf);stroke:#fff;stroke-width:6"/><rect x="34" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><rect x="70" y="56" width="26" height="20" rx="4" style="fill:var(--mg);stroke:var(--me)" stroke-width="4"/><line x1="60" y1="64" x2="70" y2="64" style="stroke:var(--me)" stroke-width="4"/><circle cx="47" cy="66" r="4" style="fill:var(--me)"/><circle cx="83" cy="66" r="4" style="fill:var(--me)"/><path d="M57 95 h16" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="m-Chill" viewBox="0 0 130 130"><path d="M12 104 Q18 62 65 64 Q112 62 118 104 Z" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M45 84 q6 5 12 0 M73 84 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="m-Happy" viewBox="0 0 130 130"><path d="M65 16 L79 49 L114 52 L87 75 L96 110 L65 91 L34 110 L43 75 L16 52 L51 49Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><circle cx="56" cy="66" r="4" style="fill:var(--me)"/><circle cx="74" cy="66" r="4" style="fill:var(--me)"/><path d="M56 78 q9 9 18 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="m-Stress" viewBox="0 0 130 130"><rect x="25" y="46" width="80" height="66" rx="30" style="fill:var(--mf);stroke:#fff;stroke-width:5"/><path d="M50 32 q5 -10 0 -20 M65 34 q5 -10 0 -20 M80 32 q5 -10 0 -20" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"><animate attributeName="opacity" values="1;.2;1" dur="1.4s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 2;0 -3;0 2" dur="1.4s" repeatCount="indefinite"/></path><path d="M48 72 l10 4 M82 72 l-10 4 M55 94 h20" style="stroke:var(--me)" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="m-Sleep" viewBox="0 0 130 130"><path d="M86 18 A50 50 0 1 0 112 94 A40 40 0 1 1 86 18Z" style="fill:var(--mf);stroke:#fff;stroke-width:5" stroke-linejoin="round"/><path d="M46 72 q6 5 12 0" style="stroke:var(--me)" stroke-width="4" fill="none" stroke-linecap="round"/><text x="94" y="42" font-family="Darumadrop One" font-size="16" fill="#fff">z<animate attributeName="opacity" values="0;1;0" dur="3s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 6;6 -6" dur="3s" repeatCount="indefinite"/></text></symbol>
+</defs></svg>
 
-  <main>
-    <div class="event">
-      <span class="label" id="kind-label">Intercept</span>
-      <span class="chip" id="app-chip" hidden></span>
-    </div>
+<header class="bar">
+  <span class="logo disp">vibe</span>
+  <span class="tag" id="tag">GUARDIAN</span>
+  <span class="r" id="mode-label"></span>
+</header>
+
+<section class="band" id="band">
+  <div class="app disp" id="app"></div>
+  <div class="facts" id="facts"></div>
+  <div class="code" id="code" aria-hidden="true"></div>
+</section>
+
+<main>
+  <div class="read">
     <p class="lede" id="lede"></p>
-
     <blockquote id="quote" aria-live="off"></blockquote>
     <p class="source" id="source"></p>
-
     <section class="oath" id="oath">
-      <p class="label" id="oath-label" style="margin:0 0 12px">Type the passage to unlock</p>
-      <textarea id="typed" spellcheck="false" autocomplete="off"
-                aria-label="Type the passage exactly"></textarea>
-      <div class="meter"><i id="meter"></i></div>
-      <div class="meta">
-        <span class="label" id="matched">0% matched</span>
-        <span class="label">Plain - and ' and " are fine</span>
-      </div>
+      <label for="typed" id="oath-label">Type the passage to unlock</label>
+      <textarea id="typed" spellcheck="false" autocomplete="off"></textarea>
+      <div class="fill" id="fill"></div>
+      <div class="meta"><span id="matched">0% MATCHED</span><span>Plain - ' and " are fine</span></div>
     </section>
-
-    <div class="actions">
-      <button class="primary" id="btn-primary"></button>
-      <button id="btn-secondary"></button>
+  </div>
+  <aside>
+    <div class="clock" id="clock">
+      <div class="h"><span id="clock-h">PAUSE</span><span id="clock-r"></span></div>
+      <div class="t" id="clock-t">00:00</div>
+      <div class="drain" id="drain"></div>
     </div>
+    <button id="btn-primary"></button>
+    <button class="ghost" id="btn-secondary"></button>
     <div class="error" id="error" role="status"></div>
-  </main>
+  </aside>
+</main>
 
-  <footer>
-    <span class="label" id="foot-left"></span>
-    <span class="label">Literary guardian</span>
-  </footer>
+<footer>
+  <span id="mascot"></span>
+  <span class="m disp" id="foot-mood"></span>
+  <span id="foot-l"></span>
+  <span class="r">Passage checked word for word against Project Gutenberg</span>
+</footer>
 
 <script>
+  "use strict";
   const $ = (id) => document.getElementById(id);
   const EQUIV = { "—": "-", "–": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "." };
   const norm = (s) => s.replace(/[—–‘’“”…]/g, (c) => EQUIV[c]);
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const pad = (n) => String(n).padStart(2, "0");
+  const MOOD = {
+    Focus: ["#5f8bff", "#d9e3ff", "#141a33", "#3c4a80"], Chill: ["#33c29a", "#d3f3e8", "#0b3326", "#1f6b52"],
+    Happy: ["#ff7eb6", "#ffdcea", "#3a0f22", "#8a2d58"], Stress: ["#ff6a3d", "#ffdccf", "#3a1000", "#8a3416"],
+    Sleep: ["#9a7bff", "#e6defd", "#1f1440", "#5040a0"],
+  };
+  const MODE = { gentle: "Gentle · 10 s pause", firm: "Firm · 30 s pause", oath: "Oath · type to unlock" };
 
-  let S = null;          // session from Python
-  let remaining = 0;     // seconds left in the pause
-  let busy = false;
+  let S = null, remaining = 0, total = 0, busy = false;
 
   window.addEventListener("pywebviewready", async () => {
     S = await window.pywebview.api.get_session();
     if (!S) return;
     render();
-    remaining = S.waitSeconds;
+    total = remaining = S.waitSeconds;
     tick();
     if (remaining > 0) {
       const t = setInterval(() => { remaining -= 1; tick(); if (remaining <= 0) clearInterval(t); }, 1000);
     }
   });
 
-  function render() {
-    const app = S.app || "";
-    const modeText = { gentle: "Gentle · 10 s pause", firm: "Firm · 30 s pause", oath: "Oath · type to unlock" }[S.mode];
-    $("mode-label").textContent = S.kind === "ambient" ? "Reminder" : modeText;
-    $("foot-left").textContent = `${S.vibe} session`;
-
-    if (S.kind === "ambient") {
-      $("kind-label").textContent = "Reminder";
-      $("lede").textContent = "A short pause. Read this, then get back to it.";
-    } else {
-      $("kind-label").textContent = "Intercept";
-      $("app-chip").hidden = false;
-      $("app-chip").textContent = app;
-      $("lede").textContent = `${app} was opened during your ${S.vibe} session.`;
+  // a barcode made from the app's name: the same app always prints the same code
+  function barcode(name) {
+    let h = 2166136261;
+    for (const c of name.toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    let x = 0, out = "";
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296);
+    while (x < 220) {
+      const w = 1 + Math.floor(rnd() * 4), gap = 1 + Math.floor(rnd() * 3);
+      if (x + w > 220) break;
+      out += `<rect x="${x}" y="0" width="${w}" height="64"/>`;
+      x += w + gap;
     }
+    const digits = String(h % 1e8).padStart(8, "0");
+    return `<svg viewBox="0 0 220 64" fill="currentColor">${out}</svg><span>${digits.slice(0, 4)} ${digits.slice(4)}</span>`;
+  }
+
+  function render() {
+    const mood = MOOD[S.vibe] ? S.vibe : "Focus", [c, p, ink, sub] = MOOD[mood];
+    const ambient = S.kind === "ambient", app = S.app || "";
+    const now = new Date(), hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    $("mode-label").textContent = ambient ? "" : MODE[S.mode] || "";
+    if (ambient) {
+      // a reminder is not a catch: it wears the mood's colour, not the Guardian's yellow
+      const r = document.documentElement.style;
+      r.setProperty("--band", p); r.setProperty("--band-ink", ink); r.setProperty("--band-sub", sub);
+      $("tag").textContent = "REMINDER";
+      $("app").textContent = "A pause";
+      $("facts").innerHTML = `<span>${hhmm}</span><b>${esc(mood)} session</b><span>Read this, then back to it</span>`;
+      $("lede").textContent = "A passage from your bookshelf";
+      $("code").innerHTML = barcode(S.book || "vibe");
+    } else {
+      $("app").textContent = app;
+      $("facts").innerHTML = `<span>Caught ${hhmm}</span><b>During ${esc(mood)}</b><span>Open for ${S.unlockMinutes} min if you unlock</span>`;
+      $("lede").textContent = `${app} was opened during your ${mood} session. Read this first.`;
+      $("code").innerHTML = barcode(app);
+    }
+    $("mascot").innerHTML = `<svg viewBox="0 0 130 130" class="mz mz-${mood}" style="--mf:${c};--me:${ink};--mg:#fff"><use href="#m-${mood}"/></svg>`;
+    $("foot-mood").textContent = mood;
+    $("foot-l").textContent = ambient ? "is still on" : "is waiting for you";
 
     renderQuote("");
     const tr = S.translator ? ` · tr. ${esc(S.translator)}` : "";
     const where = S.where ? `, ${esc(S.where)}` : "";
-    $("source").innerHTML = `— ${esc(S.author)}, <cite>${esc(S.book)}</cite>${where}${tr}`;
+    $("source").innerHTML = `${esc(S.author)}, <cite>${esc(S.book)}</cite>${where}${tr}`;
 
-    const p = $("btn-primary"), s = $("btn-secondary");
-    if (S.kind === "ambient") {
-      p.onclick = () => send("dismiss");
-      s.hidden = true;
+    const pr = $("btn-primary"), se = $("btn-secondary");
+    if (ambient) {
+      pr.onclick = () => send("dismiss");
+      se.hidden = true;
     } else {
-      p.textContent = `Close ${app}`;
-      p.onclick = () => send("close");
-      s.onclick = () => send("unlock", S.mode === "oath" ? $("typed").value : "");
+      pr.textContent = `Close ${app}`;
+      pr.onclick = () => send("close");
+      se.onclick = () => send("unlock", S.mode === "oath" ? $("typed").value : "");
     }
-
-    if (S.kind !== "ambient" && S.mode === "oath") {
+    if (!ambient && S.mode === "oath") {
       $("oath").classList.add("on");
       $("oath-label").textContent = `Type the passage to open ${app} for ${S.unlockMinutes} min`;
       const ta = $("typed");
@@ -202,7 +241,7 @@
       ta.addEventListener("input", onType);
       ta.focus();
     } else {
-      p.focus();
+      pr.focus();
     }
   }
 
@@ -212,41 +251,57 @@
     const a = norm(typed), b = norm(text);
     let html = "";
     for (let i = 0; i < text.length; i++) {
-      const ch = esc(text[i]);
-      if (i >= typed.length) html += `<span class="todo">${esc(text.slice(i))}</span>`;
-      else html += `<span class="${a[i] === b[i] ? "ok" : "bad"}">${ch}</span>`;
-      if (i >= typed.length) break;
+      if (i >= typed.length) { html += `<span class="todo">${esc(text.slice(i))}</span>`; break; }
+      html += `<span class="${a[i] === b[i] ? "ok" : "bad"}">${esc(text[i])}</span>`;
     }
     $("quote").innerHTML = html;
   }
 
-  function onType() {
-    const typed = $("typed").value;
-    renderQuote(typed);
-    const a = norm(typed), b = norm(S.text);
+  function matched() {
+    const a = norm($("typed").value), b = norm(S.text);
     let good = 0;
     for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] === b[i]) good++;
-    const pct = Math.floor((good / b.length) * 100);
-    $("meter").style.width = pct + "%";
-    $("matched").textContent = `${pct}% matched`;
+    return Math.floor((good / b.length) * 100);
+  }
+
+  function onType() {
+    renderQuote($("typed").value);
+    const pct = matched();
+    $("fill").style.setProperty("--v", pct + "%");
+    $("matched").textContent = `${pct}% MATCHED`;
     tick();
   }
 
   function tick() {
-    const p = $("btn-primary"), s = $("btn-secondary");
+    const pr = $("btn-primary"), se = $("btn-secondary"), clock = $("clock");
+    const oath = S.kind !== "ambient" && S.mode === "oath";
+    if (oath) {
+      const pct = matched();
+      $("clock-h").textContent = "PASSAGE";
+      $("clock-r").textContent = "TYPED";
+      $("clock-t").textContent = `${pct}%`;
+      $("drain").style.setProperty("--v", (100 - pct) + "%");
+      clock.classList.toggle("done", pct === 100);
+    } else {
+      $("clock-h").textContent = "PAUSE";
+      $("clock-r").textContent = total ? `${total} S` : "";
+      $("clock-t").textContent = `00:${pad(Math.max(0, remaining))}`;
+      $("drain").style.setProperty("--v", total ? (Math.max(0, remaining) / total) * 100 + "%" : "0%");
+      clock.classList.toggle("done", remaining <= 0);
+    }
     if (S.kind === "ambient") {
-      p.disabled = remaining > 0;
-      p.textContent = remaining > 0 ? `Back to work in ${remaining}s` : "Back to work";
+      pr.disabled = remaining > 0;
+      pr.textContent = remaining > 0 ? `Back to work in ${remaining}s` : "Back to work";
       return;
     }
     const mins = `${S.unlockMinutes} min`;
-    if (S.mode === "oath") {
+    if (oath) {
       const done = norm($("typed").value) === norm(S.text);
-      s.disabled = !done;
-      s.textContent = done ? `Unlock for ${mins}` : "Unlock (finish the passage)";
+      se.disabled = !done;
+      se.textContent = done ? `Unlock for ${mins}` : "Unlock: finish the passage";
     } else {
-      s.disabled = remaining > 0;
-      s.textContent = remaining > 0 ? `Open anyway in ${remaining}s` : `Open anyway · ${mins}`;
+      se.disabled = remaining > 0;
+      se.textContent = remaining > 0 ? `Open anyway in ${remaining}s` : `Open anyway for ${mins}`;
     }
   }
 
