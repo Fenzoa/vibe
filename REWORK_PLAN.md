@@ -195,7 +195,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
 | 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks passed 2026-12-08 (start-by-shortcut not seen in the log) |
 | 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | built; live checks passed 2026-12-29 except the away / screen-lock pause |
-| 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | built 2026-12-29; not checked live |
+| 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | done; live checks passed 2026-12-29 |
 
 Stage 1 notes:
 - The mood record already holds the fields later stages use (icon/cursor theme, brightness, tidy, silence, watch lists). They stay `None` ("don't touch") and the editor shows them only once they do something.
@@ -249,7 +249,7 @@ Stage 6 notes:
 - A mood uses the shared watch list (apps and sites) while `watch_apps` is `None`; its own list replaces both. An own list starts as a copy.
 - Sites are matched only in browser windows that aren't minimised, by whole word, with a few hints for sites whose titles lack their name (Reddit's `r/…`, X, Hacker News). "Close on sight" never applies to sites, because closing takes the whole window.
 - Silence records what it muted in `silence.json` before muting. PipeWire remembers a mute per app after the stream ends, so an app that closed while muted is owed an unmute, given when it next plays while Vibe runs. `--restore` unmutes what is playing.
-- To check live: a YouTube tab caught and closed, silencing a playing video and getting it back, `kill -9` during silence.
+- Live checks 2026-12-29 (temp VIBE_HOME, a separate Chromium with a local page titled "… - YouTube"): site caught and its window closed, sound muted and given back on a mood change, on quit and with `--restore` after `kill -9`. Not tried: Brave or Firefox, and a real call.
 
 Stage 2 notes:
 - Screen dim uses the laptop backlight through Cinnamon's power service (`org.cinnamon.SettingsDaemon.Power.Screen.SetPercentage`, no root), not `xrandr --brightness`. xrandr and Night Light both write the gamma ramp and would undo each other; the backlight doesn't touch it. A mood's brightness is a share of the user's own level, never below 5%. Computers with no backlight get no dimming (the editor says so).
