@@ -61,6 +61,9 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "dark_mode",
     "screen_temp_k",
     "accent_sync",
+    "panel_tint",
+    "browser_tint",
+    "accents_matched",
     "music_volume",
     "binaural_volume",
     "ambient_volume",
@@ -112,6 +115,9 @@ def load(path: Path | None = None) -> dict[str, Any]:
         return {}
     if not isinstance(data, dict):
         return {}
+    if not data.get("accents_matched"):
+        from .moods import match_accents      # moods imports config
+        match_accents(data.get("moods"))
     return {k: v for k, v in data.items() if k in PERSISTED_FIELDS}
 
 

@@ -963,6 +963,8 @@ function renderDesk() {
   if (document.activeElement !== t) t.value = S.screenTempK;
   $("d-temp-o").textContent = `${t.value} K`;
   setToggle($("d-dark"), S.darkMode); setToggle($("d-accent"), S.accentSync);
+  setToggle($("d-ptint"), S.panelTint); setToggle($("d-btint"), S.browserTint && S.browserTintReady); $("d-btint").disabled = !S.browserTintReady;
+  $("d-btint-sub").textContent = S.browserTintReady ? "Tabs and toolbar take the mood's colour" : "Needs a one-time setup: run ./install.sh --brave";
   setToggle($("d-dnd"), S.dndEnabled); setToggle($("d-panel"), S.hidePanel);
 }
 $("d-wps").addEventListener("click", (e) => { const b = e.target.closest("[data-mood]"); if (b && b.dataset.mood !== mood) api("set_vibe", b.dataset.mood); });
@@ -970,6 +972,8 @@ $("d-temp").addEventListener("input", () => { $("d-temp-o").textContent = `${$("
 $("d-temp").addEventListener("change", () => api("set_temperature", Number($("d-temp").value)).then(() => setTimeout(loadChanges, 1500)));
 $("d-dark").addEventListener("click", () => api("set_dark_mode", !S.darkMode).then(() => setTimeout(loadChanges, 1500)));
 $("d-accent").addEventListener("click", () => api("set_accent_sync", !S.accentSync).then(() => setTimeout(loadChanges, 1500)));
+$("d-ptint").addEventListener("click", () => api("set_panel_tint", !S.panelTint).then(() => setTimeout(loadChanges, 1500)));
+$("d-btint").addEventListener("click", () => api("set_browser_tint", !S.browserTint).then(() => setTimeout(loadChanges, 1500)));
 $("d-dnd").addEventListener("click", () => api("set_dnd", !S.dndEnabled).then(() => setTimeout(loadChanges, 1500)));
 $("d-panel").addEventListener("click", () => api("set_hide_panel", !S.hidePanel).then(() => setTimeout(loadChanges, 1500)));
 $("d-reapply").addEventListener("click", () => { api("reapply_vibe"); toast(`Re-applying ${mood}`); setTimeout(loadChanges, 2000); });
@@ -993,6 +997,7 @@ const KEY_LABEL = {
   "org.cinnamon desktop-effects": "Window effects",
   "org.cinnamon.desktop.sound event-sounds": "System sounds",
   "backlight percentage": "Brightness",
+  "brave theme": "Brave colour", tint: "Mood colour", panel_tint: "Coloured panel", browser_tint: "Coloured Brave",
   wallpaper: "Wallpaper", dark: "Dark mode", accent: "Accent", temperature: "Warmth", dnd: "Do Not Disturb", panel_autohide: "Panel auto-hide",
 };
 function pretty(key, v) {
@@ -1004,6 +1009,7 @@ function pretty(key, v) {
   if (key.endsWith("night-light-enabled") || /enable-animations|desktop-effects|event-sounds/.test(key)) s = s === "true" ? "on" : s === "false" ? "off" : s;
   if (key.endsWith("text-scaling-factor")) s = `${Math.round(Number(s) * 100)}%`;
   if (key === "backlight percentage") s = `${s}%`;
+  if (key === "brave theme") s = s.match(/#[0-9a-f]{6}/i)?.[0] || "yours";
   if (key === "dark" || key === "dnd" || key === "panel_autohide") s = s === "true" ? "on" : s === "false" ? "off" : s;
   return s;
 }

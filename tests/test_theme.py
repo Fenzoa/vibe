@@ -9,8 +9,8 @@ def test_mood_change_applies_everything_once():
     mod.tick()
     mod.tick()
     kinds = [c[0] for c in desk.calls]
-    assert sorted(kinds) == ["accent", "dark", "temperature", "wallpaper"]
-    assert desk.current["accent"] == "Purple"
+    assert sorted(kinds) == ["accent", "browser_tint", "dark", "panel_tint", "temperature", "tint", "wallpaper"]
+    assert desk.current["accent"] == "Blue" and desk.current["tint"] == "#5f8bff"
 
 
 def test_dashboard_toggles_take_effect():
@@ -31,7 +31,7 @@ def test_switching_mood_resets_mood_defaults():
     state.current_vibe = "Happy"
     mod.tick()
     assert desk.current["dark"] is False
-    assert desk.current["accent"] == "Sand"
+    assert desk.current["accent"] == "Pink" and desk.current["tint"] == "#ff7eb6"
     assert desk.current["wallpaper"].endswith("goldenhour.jpg")
 
 
@@ -42,7 +42,7 @@ def test_reapply_resends_settings():
     n = len(desk.calls)
     state.reapply_requested = True
     mod.tick()
-    assert len(desk.calls) == n + 4
+    assert len(desk.calls) == n + 7
 
 
 def test_mood_extras_reach_the_desktop_and_yours_puts_them_back():

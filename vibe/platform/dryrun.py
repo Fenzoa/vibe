@@ -20,6 +20,9 @@ class DryRunDesktop(Desktop):
             "wallpaper": None,
             "dark": True,
             "accent": None,
+            "tint": None,
+            "panel_tint": False,
+            "browser_tint": False,
             "temperature": 6500,
             "dnd": False,
             "panel_autohide": False,
@@ -53,6 +56,15 @@ class DryRunDesktop(Desktop):
 
     def set_accent(self, accent: str) -> None:
         self._record("accent", accent)
+
+    def set_tint_colour(self, colour: Optional[str]) -> None:
+        self._record("tint", colour)
+
+    def set_panel_tint(self, enabled: bool) -> None:
+        self._record("panel_tint", enabled)
+
+    def set_browser_tint(self, enabled: bool) -> None:
+        self._record("browser_tint", enabled)
 
     def set_temperature(self, kelvin: int) -> None:
         self._record("temperature", kelvin)

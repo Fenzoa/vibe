@@ -16,7 +16,7 @@ POLL_INTERVAL = 0.5
 EXTRA_SETTERS = {
     "family": "set_theme_family", "icons": "set_icon_theme", "cursor": "set_cursor_theme",
     "text": "set_text_scale", "animations": "set_animations", "sounds": "set_event_sounds",
-    "brightness": "set_brightness",
+    "brightness": "set_brightness", "tint": "set_tint_colour", "panel_tint": "set_panel_tint", "browser_tint": "set_browser_tint",
 }
 
 
@@ -61,6 +61,9 @@ class ThemeModule:
             "wallpaper": mood.wallpaper_path(),
             "dark": bool(self.state.dark_mode),
             "accent": mood.accent if self.state.accent_sync else None,
+            "tint": mood.colour if self.state.accent_sync else None,
+            "panel_tint": bool(self.state.panel_tint),
+            "browser_tint": bool(self.state.browser_tint),
             "temperature": int(self.state.screen_temp_k),
             "icons": mood.icon_theme,
             "cursor": mood.cursor_theme,

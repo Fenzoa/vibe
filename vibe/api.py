@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from . import config, moods, rules
 from .moods import Mood, MoodError
+from .platform.tint import BraveTint
 from .state import BINAURAL_WAVES, GUARDIAN_MODES
 
 if TYPE_CHECKING:
@@ -184,6 +185,9 @@ class VibeAPI:
             "darkMode": s.dark_mode,
             "screenTempK": s.screen_temp_k,
             "accentSync": s.accent_sync,
+            "panelTint": s.panel_tint,
+            "browserTint": s.browser_tint,
+            "browserTintReady": BraveTint().ready(),
             "musicVolume": round(float(s.music_volume), 3),
             "binauralVolume": round(float(s.binaural_volume), 3),
             "ambientVolume": round(float(s.ambient_volume), 3),
@@ -694,6 +698,16 @@ class VibeAPI:
     def set_accent_sync(self, enabled: bool) -> dict[str, Any]:
         with self._state.lock:
             self._state.accent_sync = bool(enabled)
+        return self._changed()
+
+    def set_panel_tint(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.panel_tint = bool(enabled)
+        return self._changed()
+
+    def set_browser_tint(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.browser_tint = bool(enabled)
         return self._changed()
 
     def set_dnd(self, enabled: bool) -> dict[str, Any]:

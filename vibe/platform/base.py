@@ -42,6 +42,15 @@ class Desktop(ABC):
     def set_accent(self, accent: str) -> None:
         """accent is a colour name such as 'Purple' or 'Teal'."""
 
+    def set_tint_colour(self, colour: Optional[str]) -> None:
+        """The mood's own #rrggbb for the panel and Brave; None uses the theme's accent."""
+
+    def set_panel_tint(self, enabled: bool) -> None:
+        """Colour the whole panel, not just its highlights."""
+
+    def set_browser_tint(self, enabled: bool) -> None:
+        """Colour Brave's window (needs install.sh --brave)."""
+
     @abstractmethod
     def set_temperature(self, kelvin: int) -> None:
         """Warm the screen; 6500 means no tint."""

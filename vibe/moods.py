@@ -116,21 +116,34 @@ def derive_palette(colour: str) -> dict[str, str]:
 
 # ── built-ins ─────────────────────────────────────────────────────────────────
 
+# The accent of each built-in is the Mint one nearest its colour. These are the
+# ones they had before; config.load() swaps them once in saved moods.
+OLD_ACCENTS = {"Focus": "Purple", "Chill": "Blue", "Happy": "Sand", "Stress": "Red", "Sleep": "Teal"}
+
+
+def match_accents(saved: Any) -> None:
+    for d in saved if isinstance(saved, list) else []:
+        if isinstance(d, dict):
+            preset = d.get("preset")
+            if isinstance(preset, str) and preset in OLD_ACCENTS and d.get("accent") == OLD_ACCENTS[preset]:
+                d["accent"] = BUILTINS[preset].accent
+
+
 BUILTINS: dict[str, Mood] = {m.name: m for m in [
     Mood("Focus", "#5f8bff", "focus", "フォーカス", "Born 09:00 sharp. Reads the docs first.",
-         "alpha", "rainylibrary.jpg", accent="Purple", dark=True, warmth=4200,
+         "alpha", "rainylibrary.jpg", accent="Blue", dark=True, warmth=4200,
          pale="#d9e3ff", ink="#141a33", sub="#3c4a80", preset="Focus"),
     Mood("Chill", "#33c29a", "chill", "チル", "Melts on warm afternoons. Owns no alarm clock.",
-         "theta", "oceanhorizon.jpg", accent="Blue", dark=True, warmth=5000,
+         "theta", "oceanhorizon.jpg", accent="Teal", dark=True, warmth=5000,
          pale="#d3f3e8", ink="#0b3326", sub="#1f6b52", preset="Chill"),
     Mood("Happy", "#ff7eb6", "happy", "ハッピー", "Birthday every Friday. Hums off-key.",
-         "beta", "goldenhour.jpg", accent="Sand", dark=False, warmth=5800,
+         "beta", "goldenhour.jpg", accent="Pink", dark=False, warmth=5800,
          pale="#ffdcea", ink="#3a0f22", sub="#8a2d58", preset="Happy"),
     Mood("Stress", "#ff6a3d", "stress", "ストレス", "Always boiling. Calms down to theta waves.",
-         "theta", "amberember.jpg", accent="Red", dark=True, warmth=3200,
+         "theta", "amberember.jpg", accent="Orange", dark=True, warmth=3200,
          pale="#ffdccf", ink="#3a1000", sub="#8a3416", preset="Stress"),
     Mood("Sleep", "#9a7bff", "sleep", "スリープ", "Night shift. Prefers 2700 K and delta.",
-         "delta", "movinggalaxy.jpg", accent="Teal", dark=True, warmth=2700,
+         "delta", "movinggalaxy.jpg", accent="Purple", dark=True, warmth=2700,
          pale="#e6defd", ink="#1f1440", sub="#5040a0", preset="Sleep"),
 ]}
 

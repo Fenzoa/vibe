@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from . import tint
 from .base import Desktop
 
 log = logging.getLogger("vibe.platform.cinnamon")
@@ -54,6 +55,8 @@ POWER = ("--dest", "org.cinnamon.SettingsDaemon.Power",
          "--object-path", "/org/cinnamon/SettingsDaemon/Power")
 SCREEN = "org.cinnamon.SettingsDaemon.Power.Screen"
 MIN_BACKLIGHT = 5
+# Not a gsettings key either: the policy file that colours Brave (tint.py).
+BRAVE = "brave theme"
 
 THEME_DIRS = [Path("/usr/share/themes"), Path.home() / ".themes", Path.home() / ".local/share/themes"]
 MINT = re.compile(r"^(?P<family>Mint-[YL])(?P<dark>-Dark(?:er)?)?(?:-(?P<accent>[A-Za-z]+))?$")
@@ -127,8 +130,19 @@ class CinnamonDesktop(Desktop):
     def __init__(self, run: Runner = _run_gsettings,
                  theme_check: Callable[[str], bool] = theme_exists,
                  shell_check: Optional[Callable[[str], bool]] = None,
-                 bus: Runner = _run_gdbus) -> None:
+                 bus: Runner = _run_gdbus,
+                 panel_theme: Optional[Callable[[str, Optional[str]], Optional[str]]] = None,
+                 accent_colour: Callable[[str], Optional[str]] = tint.accent_colour,
+                 brave: Optional[tint.BraveTint] = None) -> None:
         self._run = run
+        real = run is _run_gsettings      # a fake gsettings must not reach real files
+        self._panel_theme = panel_theme or (tint.build_panel_theme if real else lambda base, colour: None)
+        self._accent_colour = accent_colour
+        self._brave = brave or (tint.BraveTint() if real else None)
+        self._tint_panel = False
+        self._tint_colour: Optional[str] = None
+        self._tint_browser = False
+        self._brave_written = False
         self._theme_check = theme_check
         self._shell_check = shell_check or (theme_check if theme_check is not theme_exists else shell_theme_exists)
         self._bus = bus
@@ -141,7 +155,7 @@ class CinnamonDesktop(Desktop):
         self._orig: dict[str, str] = {}
         self._held = False          # inside batch(): theme writes wait for the end
         self._theme_due = False
-        self._theme_name: Optional[str] = None
+        self._theme_name: Optional[tuple[Any, ...]] = None   # name, tint colour, panel and browser tint
         self._written: set[str] = set()
         self._snapped = False
         self._backlight_set: Optional[int] = None
@@ -201,12 +215,18 @@ class CinnamonDesktop(Desktop):
             snap[BACKLIGHT] = str(self._get_backlight())
         except Exception as e:
             log.debug("No backlight to read: %s", e)
+        if self._brave and self._brave.ready():
+            try:
+                snap[BRAVE] = self._brave.read()
+            except OSError as e:
+                log.warning("Cannot read Brave's theme: %s", e)
         return snap
 
     def snapshot(self) -> dict[str, Any]:
         snap = self.read_current()
         self._orig = {k: v for k, v in snap.items() if isinstance(v, str)}
         self._written.clear()
+        self._brave_written = False
         self._snapped = True
         theme = snap.get(f"{INTERFACE} gtk-theme", "").strip("'")
         m = MINT.match(theme)
@@ -226,6 +246,11 @@ class CinnamonDesktop(Desktop):
             try:
                 if full_key == BACKLIGHT:
                     self._restore_backlight(int(raw), recovering)
+                    continue
+                if full_key == BRAVE:
+                    if self._brave and self._brave.ready() and (recovering or self._brave_written):
+                        self._brave.write(raw)
+                        self._brave_written = False
                     continue
                 if not recovering and full_key not in self._written:
                     continue
@@ -264,6 +289,18 @@ class CinnamonDesktop(Desktop):
         self._accent = accent
         self._apply_theme()
 
+    def set_tint_colour(self, colour: Optional[str]) -> None:
+        self._tint_colour = colour
+        self._apply_theme()
+
+    def set_panel_tint(self, enabled: bool) -> None:
+        self._tint_panel = enabled
+        self._apply_theme()
+
+    def set_browser_tint(self, enabled: bool) -> None:
+        self._tint_browser = enabled
+        self._apply_theme()
+
     def set_theme_family(self, family: Optional[str]) -> None:
         wanted = family or self._original_family
         if wanted == (self._family or self._original_family):
@@ -294,14 +331,31 @@ class CinnamonDesktop(Desktop):
         if not self._theme_check(name):
             log.warning("Theme %s is not installed; leaving the theme alone.", name)
             return
-        if name == self._theme_name and f"{INTERFACE} gtk-theme" in self._written:
+        look = (name, self._tint_colour, self._tint_panel, self._tint_browser)
+        if look == self._theme_name and f"{INTERFACE} gtk-theme" in self._written:
             return
-        self._theme_name = name
+        self._theme_name = look
         self._set(INTERFACE, "gtk-theme", _quote(name))
         if self._shell_check(name):
-            self._set(CINNAMON_THEME, "name", _quote(name))
+            shell = (self._panel_theme(name, self._tint_colour) if self._tint_panel else None) or name
+            self._set(CINNAMON_THEME, "name", _quote(shell))
         else:
             log.info("Theme %s has no Cinnamon part; keeping the panel theme.", name)
+        self._apply_brave(name)
+
+    def _apply_brave(self, theme: str) -> None:
+        if BRAVE not in self._orig or not self._brave:
+            return
+        colour = (self._tint_colour or self._accent_colour(theme)) if self._tint_browser else None
+        try:
+            if colour:
+                self._brave_written = True
+                self._brave.set_colour(colour)
+            elif self._brave_written:
+                self._brave.write(self._orig[BRAVE])
+                self._brave_written = False
+        except OSError as e:
+            log.warning("Cannot colour Brave: %s", e)
 
     def set_icon_theme(self, name: Optional[str]) -> None:
         self._set_or_yours(INTERFACE, "icon-theme", _quote(name) if name else None)

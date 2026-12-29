@@ -2,9 +2,10 @@
 # Install Vibe for the current user: Python environment, menu entry, icon.
 #   ./install.sh              install (run again any time to update)
 #   ./install.sh --autostart  also start Vibe when you log in
+#   ./install.sh --brave      let Vibe colour Brave (asks for your password once)
 #   ./install.sh --uninstall  remove the menu entry, icon, autostart and Vibe's shortcuts
 # Vibe runs from this folder, so keep it where it is (or run this again after moving it).
-# Nothing here needs root. Settings and history in ~/.config/vibe and
+# Only --brave needs root. Settings and history in ~/.config/vibe and
 # ~/.local/share/vibe are left alone by --uninstall.
 set -euo pipefail
 
@@ -13,19 +14,32 @@ data="${XDG_DATA_HOME:-$HOME/.local/share}"
 apps="$data/applications"
 icon_dir="$data/icons/hicolor/scalable/apps"
 autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+brave_policy=/etc/brave/policies/managed/vibe-theme.json
 
 want_autostart=0
 case "${1:-}" in
   "") ;;
   --autostart) want_autostart=1 ;;
+  --brave)
+    # Brave reads its theme colour from a policy file in /etc. Create that one
+    # file, owned by you, so Vibe can change it without root afterwards.
+    echo "This creates $brave_policy, owned by $(id -un)."
+    echo "Brave will then say it is \"managed by your organization\"; that is this file."
+    sudo install -d -m 755 "${brave_policy%/*}"
+    [ -e "$brave_policy" ] || sudo install -m 644 -o "$(id -u)" -g "$(id -g)" /dev/null "$brave_policy"
+    [ -s "$brave_policy" ] || echo '{}' > "$brave_policy"
+    echo "Done. Restart Brave once, then restart Vibe."
+    exit 0 ;;
   --uninstall)
     rm -f "$apps/vibe.desktop" "$icon_dir/vibe.svg" "$autostart/vibe.desktop"
     if [ -x "$here/.venv/bin/python" ]; then (cd "$here" && .venv/bin/python -m vibe --remove-shortcuts) || true; fi
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$apps" || true
+    rm -rf "$data"/themes/Vibe-Mint-*
+    if [ -e "$brave_policy" ]; then echo "To remove the Brave colour file too: sudo rm $brave_policy"; fi
     echo "Removed the Vibe menu entry, icon, autostart and shortcuts."
     echo "Your settings and history are still in ~/.config/vibe and ~/.local/share/vibe."
     exit 0 ;;
-  -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
 esac
 

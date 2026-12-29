@@ -67,6 +67,9 @@ class AppState:
     dark_mode: bool = True
     screen_temp_k: int = 4200
     accent_sync: bool = True
+    panel_tint: bool = True           # whole panel in the mood's colour
+    accents_matched: bool = True      # saved moods have the accents nearest their colour
+    browser_tint: bool = True         # Brave too, once install.sh --brave has run
     reapply_requested: bool = False
 
     # Audio
