@@ -197,8 +197,8 @@ def test_api_set_shortcuts_saves_and_syncs():
 
 # ── panel icon ────────────────────────────────────────────────────────────────
 
-def test_icon_uses_the_mascot_from_the_page(tmp_path):
-    symbols = tray.mascot_symbols()
+def test_icon_uses_the_logo_from_the_page(tmp_path):
+    symbols = tray.logo_symbols()
     assert set(symbols) >= {"focus", "chill", "happy", "stress", "sleep"}
     assert all("<animate" not in b and "<text" not in b for b in symbols.values())
     state = AppState()

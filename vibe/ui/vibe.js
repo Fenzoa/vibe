@@ -114,6 +114,7 @@ function applyState(s) {
   elapsed = s.elapsedS ?? elapsed;
   if (firstRun) $("veil").classList.add("off");
   if (prevMood !== s.currentVibe || moodsChanged) setMoodColours();
+  renderLogo();
   if (!firstRun && (prevMood !== s.currentVibe || prevCount !== s.interceptCount)) setTimeout(refreshData, 400);
 
   renderTop(); renderMinis(); renderNowPlaying(); renderMixer(); renderSoundTab();
@@ -124,6 +125,17 @@ function applyState(s) {
   if (changed("tlmood", [mood, s.binauralWave, s.moods])) drawAllTimelines();
   if (moodsChanged && !firstRun) { renderWeek(); renderLogDays(); }
   feel?.state(before, s);
+}
+
+// The ferret wears the mood's colour and face; while paused it sleeps in grey.
+function renderLogo() {
+  const svg = $("logo-face"), face = "#f-" + (S.paused ? "sleep" : shapeOf(mood)), use = svg.firstElementChild;
+  const key = `${mood} ${face}`;
+  if (svg.dataset.key === key) return;
+  const first = !svg.dataset.key;
+  svg.dataset.key = key;
+  use.setAttribute("href", face);
+  if (!first && !reduced) svg.animate([{ transform: "scale(.7) rotate(-14deg)" }, { transform: "scale(1.12) rotate(5deg)", offset: .55 }, { transform: "none" }], { duration: 420, easing: "ease-out" });
 }
 
 function setMoodColours() {

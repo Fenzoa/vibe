@@ -1,6 +1,6 @@
 """Panel icon (XApp.StatusIcon, shown by Cinnamon's xapp-status applet).
 
-The icon is the current mood's mascot in its colours (grey while paused),
+The icon is the logo's ferret in the mood's colour (grey and asleep while paused),
 and the label reads "Focus 01:23". Left click shows or hides the window.
 Right click opens a menu: moods, pause, mute, Open Vibe, Quit.
 
@@ -21,7 +21,7 @@ log = logging.getLogger("vibe.tray")
 
 REFRESH_S = 5
 FLASH_S = 6
-PAUSED_LOOK = {"c": "#4a4a4a", "ink": "#d0d0d0"}
+PAUSED_LOOK = {"c": "#8a8a8a", "ink": "#d0d0d0"}
 
 
 # ── icons ─────────────────────────────────────────────────────────────────────
@@ -30,11 +30,11 @@ def icons_dir() -> Path:
     return config.CACHE_DIR / "icons"
 
 
-def mascot_symbols(html: Optional[str] = None) -> dict[str, str]:
+def logo_symbols(html: Optional[str] = None) -> dict[str, str]:
     """shape -> inner SVG of its <symbol> in index.html (one source for both)."""
     html = html if html is not None else (config.UI_DIR / "index.html").read_text(encoding="utf-8")
     out = {}
-    for m in re.finditer(r'<symbol id="m-(\w+)" viewBox="0 0 130 130">(.*?)</symbol>', html, re.S):
+    for m in re.finditer(r'<symbol id="f-(\w+)" viewBox="0 0 130 130">(.*?)</symbol>', html, re.S):
         body = m.group(2)
         body = re.sub(r"<animate\w*\b[^>]*/>", "", body)        # no motion in a panel icon
         body = re.sub(r"<text\b.*?</text>", "", body, flags=re.S)  # needs the web font
@@ -54,10 +54,11 @@ def icon_file(mood: Any, paused: bool, symbols: dict[str, str], folder: Optional
     folder.mkdir(parents=True, exist_ok=True)
     pal = mood.palette()
     look = PAUSED_LOOK if paused else {"c": pal["c"], "ink": pal["ink"]}
-    name = f"{mood.slug}-{look['c'].lstrip('#')}{'-paused' if paused else ''}.svg"
+    shape = "sleep" if paused else mood.shape
+    name = f"ferret-{shape}-{look['c'].lstrip('#')}{'-paused' if paused else ''}.svg"
     path = folder / name
     if not path.exists():
-        path.write_text(render_icon(mood.shape, look["c"], look["ink"], symbols), encoding="utf-8")
+        path.write_text(render_icon(shape, look["c"], look["ink"], symbols), encoding="utf-8")
     return path
 
 
@@ -101,7 +102,7 @@ class Tray:
         except (ImportError, ValueError) as e:
             log.warning("Panel icon off (%s).", e)
             return False
-        self._symbols = mascot_symbols()
+        self._symbols = logo_symbols()
         self.icon = XApp.StatusIcon()
         self.icon.set_name("vibe")
         self.icon.connect("activate", self._on_activate)

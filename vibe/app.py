@@ -276,7 +276,7 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     def mascot_icon() -> str:
         if not tray._symbols:
-            tray._symbols = tray_mod.mascot_symbols()
+            tray._symbols = tray_mod.logo_symbols()
         return str(tray_mod.icon_file(state.current_mood(), state.paused, tray._symbols))
 
     api._notifier = notify.Notifier(state, flash=tray.flash, icon_for=mascot_icon, dry_run=args.dry_run)

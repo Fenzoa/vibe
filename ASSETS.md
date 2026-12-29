@@ -33,4 +33,4 @@ Public-domain texts, quoted from their [Project Gutenberg](https://www.gutenberg
 
 ## Mascots and icon
 
-The five mood characters (in `vibe/ui/index.html` and `guardian.html`) and `assets/icon.svg` were drawn for Vibe and fall under its MIT License.
+The ferret logo, the five mood characters (in `vibe/ui/index.html` and `guardian.html`) and `assets/icon.svg` were drawn for Vibe and fall under its MIT License.
