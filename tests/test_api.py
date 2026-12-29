@@ -38,7 +38,7 @@ def test_push_calls_the_function_the_dashboard_defines():
     win = FakeWindow()
     api._attach(win)
     api._start_push_loop()
-    for _ in range(50):
+    for _ in range(200):   # the first push also makes the wallpaper previews
         if win.js:
             break
         state.wait(0.05)

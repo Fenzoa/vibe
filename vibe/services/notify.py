@@ -87,10 +87,15 @@ class Notifier:
         if self._notify is None:
             return "failed"
         try:
+            from gi.repository import GLib
+
             icon = self.icon_for() if self.icon_for else ""
             n = self._notify.Notification.new(title, body, icon)
             n.set_app_name(APP)
             n.set_timeout(TIMEOUT_MS)
+            # pywebview's GTK app has no id; without this hint libnotify reads
+            # the id anyway and prints GLib warnings for every notification.
+            n.set_hint("desktop-entry", GLib.Variant("s", "vibe"))
             n.show()
             return "sent"
         except Exception as e:

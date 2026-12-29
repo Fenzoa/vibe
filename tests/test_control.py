@@ -225,6 +225,7 @@ def test_panel_label():
 
 class FakeNotify:
     shown = []
+    hints = {}
 
     class Notification:
         @staticmethod
@@ -242,6 +243,9 @@ class FakeNotify:
         def set_timeout(self, _):
             pass
 
+        def set_hint(self, key, value):
+            FakeNotify.hints[key] = value.unpack()
+
         def show(self):
             FakeNotify.shown.append(self.a)
 
@@ -253,6 +257,7 @@ def test_notifier_kinds_dnd_and_panel_fallback():
     n = notify.Notifier(state, flash=lambda t: flashes.append(t) or True, icon_for=lambda: "/i.svg", backend=FakeNotify)
     assert n.send("mood", "Chill", "x") == "sent"
     assert FakeNotify.shown == [("Chill", "x", "/i.svg")]
+    assert FakeNotify.hints == {"desktop-entry": "vibe"}   # else GLib warns on every one
     state.notify_kinds = ["summary"]
     assert n.send("mood", "Chill") == "off"
     assert n.send("mood", "Try", force=True) == "sent"

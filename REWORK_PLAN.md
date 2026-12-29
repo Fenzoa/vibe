@@ -194,7 +194,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
 | 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
 | 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks passed 2026-12-08 (start-by-shortcut not seen in the log) |
-| 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | built; tests and fake-bridge UI check pass; live check pending |
+| 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | built; live checks passed 2026-12-29 except the away / screen-lock pause |
 | 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
 
 Stage 1 notes:
@@ -228,7 +228,7 @@ Stage 5 notes (choices made by the user on 2026-12-08):
 - **Rules** (`vibe/rules.py`, `mood_rules` in config, at most 16): by time of day (every day, weekdays, weekends) or by the app in front (window class, instance or process name, exact, lower case; 5 s in front first). Edge-triggered: a time rule fires when its minute comes (not because Vibe started in it), an app rule once per stretch of that app in front, and Vibe's own window doesn't break a stretch. No switching back. Rules wait while a Pomodoro runs or Vibe is paused; a time rule that comes during the wait is skipped, an app rule fires once the wait ends if the app is still in front. Renaming a mood moves its rules and the break mood; deleting a mood drops its rules.
 - **Window tidy** (`vibe/platform/windows.py`): libwnck as a pager client, called on the GTK thread (directly from the main thread at quit, after the loop has ended). "minimise" leaves Vibe's windows, the one in front and other workspaces alone; "workspace" uses the first empty workspace or adds one through `org.cinnamon.desktop.wm.preferences num-workspaces`, a snapshotted key, so a crash restore removes it too. Undo on mood change and at quit, before the desktop restore: minimised windows are raised bottom to top and the one in front goes back on top; windows on the tidy workspace move to the one you came from. Two moods with the same tidy mode keep the tidy in place. Minimised windows are not put back after a crash (Vibe can't know which they were then).
 - `--dry-run` and non-Cinnamon sessions use fake windows (logged, nothing moves). `install.sh` now asks for `gir1.2-wnck-3.0`.
-- Not live-checked yet: Wnck on this machine (minimise/raise, workspace add/remove, app-in-front names), the screen-lock signal, and the 5-minute away pause.
+- Live check 2026-12-29: minimise/raise, workspace add/remove, an app rule and the full restore at quit all work. Not seen live yet: the pause on screen lock and on idle (someone was using the computer during the check), and the Pomodoro on the real desktop. Found and fixed: GLib warnings on every notification (no `desktop-entry` hint).
 
 ## 8. Testing
 
