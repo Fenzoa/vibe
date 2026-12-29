@@ -17,6 +17,11 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
   Unlocking allows the app for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
 - **Session timeline:** one bar per minute showing how much of that minute you were at the keyboard, with every Guardian catch marked on it. The week's history ranks your moods.
 - **Hooks:** your own scripts in `~/.config/vibe/hooks/` run when a mood starts or ends (`focus-enter`, `chill-exit`, `any-enter` …). They get the mood names in environment variables, and their output goes to the log. The folder's README has the details; the Setup tab lists the hooks Vibe found and how each one did last time.
+- **Flow tab:**
+  - **Pomodoro:** work runs in the mood you're in; each break switches to a break mood (Chill unless you pick another) while the Guardian rests, then brings your mood back. 25/5 minutes with a 15 minute break every 4 rounds, all adjustable. The clock stops while Vibe is paused, and the panel label counts down.
+  - **Away:** after 5 minutes without keyboard or mouse (adjustable), or as soon as the screen locks, Vibe pauses, counting from when you left. You resume it yourself. A Pomodoro break doesn't count as away.
+  - **Mood rules:** start a mood at a time of day (every day, weekdays or weekends), or when an app has been in front for a few seconds (its one-word name, e.g. `code`; the tab shows the last app in front). A rule never switches back, and rules wait while a Pomodoro runs or Vibe is paused.
+  - **Window tidy** per mood: minimise every other window (Vibe's and the one in front stay), or move to an empty workspace (one is added if none is free). The windows come back when the mood ends or Vibe quits; an added workspace is removed, and its windows move to the workspace you came from.
 - **Leaves no trace:** your original desktop settings are saved when Vibe starts and put back when it quits, even after a crash.
 
 ## Requirements

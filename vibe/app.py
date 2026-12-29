@@ -203,6 +203,11 @@ def main(argv: Optional[list[str]] = None) -> None:
     desktop = get_desktop(args.dry_run)
     log.info("Desktop backend: %s", desktop.name)
     original = desktop_restore.begin(desktop)
+    from .platform.windows import get_windows
+    from .services.flow import FlowModule
+
+    flow = FlowModule(state, desktop, windows=get_windows(desktop.name), ready=UI_READY)
+    SERVICES["Flow"] = lambda st, _desk: flow.run()
 
     threads: dict[str, threading.Thread] = {}
     for name in SERVICES:
@@ -235,6 +240,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     )
     assert window is not None
     api._attach(window)
+    api._flow = flow
+    flow.api = api
     from .services import bus
 
     bus_service = bus.serve(api, show=api._show_window)  # noqa: F841 (kept alive for the run)
@@ -289,7 +296,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     try:
         webview.start(on_ui_ready, gui="gtk", debug=args.debug)
     finally:
-        shutdown(state, desktop, original, threads)
+        shutdown(state, desktop, original, threads, before_restore=flow.release)
         quit_summary(api)
     exit_now()
 
@@ -324,13 +331,19 @@ def exit_now() -> None:
 
 
 def shutdown(state: AppState, desktop: Desktop, original: dict[str, Any],
-             threads: dict[str, threading.Thread]) -> None:
+             threads: dict[str, threading.Thread],
+             before_restore: Optional[Callable[[], None]] = None) -> None:
     state.shutdown()
     deadline = time.monotonic() + SHUTDOWN_TIMEOUT_S
     for name, t in threads.items():
         t.join(timeout=max(0.1, deadline - time.monotonic()))
         if t.is_alive():
             log.warning("%s did not stop in time.", name)
+    if before_restore is not None:
+        try:
+            before_restore()   # windows back (tidy) before the workspace count is restored
+        except Exception:
+            log.exception("Putting windows back failed.")
     try:
         desktop_restore.end(desktop, original)
         log.info("Desktop settings restored.")

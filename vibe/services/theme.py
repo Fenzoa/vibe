@@ -31,7 +31,7 @@ class ThemeModule:
         log.info("Theme service started.")
         while self.state.running:
             self.tick()
-            self.state.wait(POLL_INTERVAL)
+            self.state.wait_change(POLL_INTERVAL)
         log.info("Theme service stopped.")
 
     def tick(self) -> None:
@@ -69,11 +69,13 @@ class ThemeModule:
             "sounds": mood.event_sounds,
             "brightness": mood.brightness,
         }
-        for key, value in wanted.items():
-            if self.applied.get(key, object()) == value:
-                continue
-            self._apply(key, value)
-            self.applied[key] = value
+        todo = [(k, v) for k, v in wanted.items() if self.applied.get(k, object()) != v]
+        if not todo:
+            return
+        with self.desktop.batch():
+            for key, value in todo:
+                self._apply(key, value)
+                self.applied[key] = value
 
     def _apply(self, key: str, value: Any) -> None:
         try:

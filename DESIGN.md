@@ -229,6 +229,7 @@ Everything is flat. There are no shadows, blurs or glows anywhere. Depth comes f
 - **Session field:** one white bar per minute, its width set by time at the keyboard. Catches are white markers with "HH:MM APP" labels, and the newest unseen catch is yellow and blinking. Under the bars runs a line in each minute's mood colour. The live mascot rides the binaural wave into the future.
 - **Guardian ticket:** a full-width yellow band with the app name in the ticket face, the facts in mono, and a barcode made from a hash of the app name.
 - **Pinned action row (`.tr.pin`):** Setup's Quit row sticks to the bottom of its pane, with a hairline above, so it stays in view when the hook list makes the pane scroll.
+- **Flow tab:** three panes. Pomodoro: a countdown box like the session timer (white while working, mood pale on a break, black with a grey outline when off or paused), one 10px square per round (done white, current in the mood colour), Start/Stop and Skip, then steppers and the break-mood select. Away: a toggle and a stepper, then **Window tidy** as `.trow` rows (mascot, name, select). Mood rules: the add form (`.radd`: AT/APP chips, time + days or app name, mood select, add button) and `.rrow` rows (when in mono caps, mood in the display face, remove).
 - **Toast:** a white bar at the bottom (Alarm Orange for errors), hidden when empty.
 
 ### Motion

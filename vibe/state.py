@@ -29,6 +29,7 @@ class AppState:
 
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     stop_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    change_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
     # Core
     moods: MoodRegistry = field(default_factory=MoodRegistry, repr=False)
@@ -39,8 +40,27 @@ class AppState:
     paused: bool = False
     paused_since: Optional[float] = None
     paused_total_s: float = 0.0
+    pause_reason: str = ""            # "away" when away detection paused it
     # who made the last mood change: window | outside (shortcut, D-Bus, panel) | rule | pomodoro
     mood_source: str = "window"
+
+    # Flow (persisted): Pomodoro lengths, away detection, mood rules
+    pomo_work_min: int = 25
+    pomo_break_min: int = 5
+    pomo_long_min: int = 15
+    pomo_rounds: int = 4              # a long break after this many rounds
+    pomo_break_mood: str = "Chill"
+    away_enabled: bool = True
+    away_min: int = 5
+    rules_enabled: bool = True
+    mood_rules: list[dict[str, Any]] = field(default_factory=list)
+    # Flow (runtime)
+    pomo_phase: str = "off"           # off | work | break | long
+    pomo_round: int = 0               # rounds started since Start
+    pomo_left_s: float = 0.0
+    pomo_work_mood: str = ""
+    front_app: str = ""               # last app in front that isn't Vibe
+    last_rule: str = ""               # what the last rule did, for the Flow tab
 
     # Desktop (theme service)
     dark_mode: bool = True
@@ -117,6 +137,15 @@ class AppState:
         assert m is not None
         return m
 
+    @property
+    def on_break(self) -> bool:
+        return self.pomo_phase in ("break", "long")
+
+    @property
+    def resting(self) -> bool:
+        """The Guardian rests while paused and during a Pomodoro break."""
+        return self.paused or self.on_break
+
     # ── pause ────────────────────────────────────────────────────────────────
 
     @property
@@ -133,6 +162,7 @@ class AppState:
             elif not on and self.paused:
                 self.paused_total_s += now - (self.paused_since or now)
                 self.paused, self.paused_since = False, None
+                self.pause_reason = ""
             else:
                 return False
         return True
@@ -163,10 +193,21 @@ class AppState:
         with self.lock:
             self.running = False
         self.stop_event.set()
+        self.change_event.set()
 
     def wait(self, seconds: float) -> bool:
         """Sleep up to `seconds`; return True early if shutdown was requested."""
         return self.stop_event.wait(seconds)
+
+    def poke(self) -> None:
+        """Wake services sleeping in wait_change() so a change shows at once."""
+        self.change_event.set()
+
+    def wait_change(self, seconds: float) -> bool:
+        """Like wait(), but also wakes early on poke(). True means shutdown."""
+        if self.change_event.wait(seconds):
+            self.change_event.clear()
+        return self.stop_event.is_set()
 
     # ── persistence ──────────────────────────────────────────────────────────
 
@@ -201,6 +242,11 @@ class AppState:
                     log.warning("Ignoring saved %s=%r: %s", name, value, e)
             if not self.moods.has(self.current_vibe):
                 self.current_vibe = self.moods.first()
+            self.pomo_work_min = min(90, max(5, self.pomo_work_min))
+            self.pomo_break_min = min(30, max(1, self.pomo_break_min))
+            self.pomo_long_min = min(60, max(5, self.pomo_long_min))
+            self.pomo_rounds = min(8, max(2, self.pomo_rounds))
+            self.away_min = min(60, max(1, self.away_min))
             # playlists of moods that no longer exist
             self.mood_playlists = {k: v for k, v in self.mood_playlists.items() if self.moods.has(k)}
 
@@ -232,6 +278,10 @@ def _coerce(name: str, value: Any, default: Any) -> Any:
         ):
             raise TypeError("expected mapping of mood -> {uri, name}")
         return {k: dict(v) for k, v in value.items()}
+    if name == "mood_rules":
+        from .rules import clean_rules
+
+        return clean_rules(value)
     if isinstance(default, list):
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise TypeError("expected list of strings")

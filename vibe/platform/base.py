@@ -6,6 +6,7 @@ the Cinnamon backend and the dry-run backend are interchangeable.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
@@ -55,6 +56,11 @@ class Desktop(ABC):
     # None means "the user's own value": a backend puts back its original
     # only if Vibe changed it earlier, and otherwise leaves it alone.
 
+    @contextmanager
+    def batch(self):
+        """Group several changes so the backend can write the theme once."""
+        yield
+
     def set_theme_family(self, family: Optional[str]) -> None:
         """'Mint-Y' or 'Mint-L'."""
 
@@ -70,3 +76,6 @@ class Desktop(ABC):
 
     def set_brightness(self, factor: Optional[float]) -> None:
         """Dim the screen to `factor` (0.5 to 1.0) of the user's brightness."""
+
+    def set_workspace_count(self, count: Optional[int]) -> None:
+        """Number of workspaces (window tidy adds one); None puts yours back."""

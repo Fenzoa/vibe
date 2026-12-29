@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from . import config, moods
+from . import config, moods, rules
 from .moods import Mood, MoodError
 from .state import BINAURAL_WAVES, GUARDIAN_MODES
 
@@ -40,6 +40,37 @@ WALLPAPER_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 WALLPAPER_MAX_BYTES = 40 * 1024 * 1024
 
 
+FLOW_LIMITS = {"pomo_work_min": (5, 90), "pomo_break_min": (1, 30), "pomo_long_min": (5, 60),
+               "pomo_rounds": (2, 8), "away_min": (1, 60)}
+
+
+THUMB_WIDTH = 480
+
+
+def thumb_url(path: Path) -> str:
+    """file:// url of a small cached copy of a wallpaper; the full image if that fails.
+
+    The wallpapers are up to 8K: decoding them at full size for every preview made the window lag.
+    """
+    try:
+        st = path.stat()
+        out = config.CACHE_DIR / "thumbs" / f"{path.stem}-{st.st_size:x}-{int(st.st_mtime):x}.jpg"
+        if not out.exists():
+            from PIL import Image
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with Image.open(path) as im:
+                im.draft("RGB", (THUMB_WIDTH, THUMB_WIDTH))   # fast JPEG downscale while decoding
+                im = im.convert("RGB")
+                im.thumbnail((THUMB_WIDTH, THUMB_WIDTH))
+                tmp = out.with_suffix(".tmp")
+                im.save(tmp, "JPEG", quality=82)
+                tmp.replace(out)
+        return out.as_uri()
+    except Exception as e:  # noqa: BLE001 - a preview must never break the dashboard
+        log.debug("thumbnail for %s failed: %s", path, e)
+        return path.as_uri()
+
+
 def mood_js(m: Mood) -> dict[str, Any]:
     """A mood as the dashboard uses it: saved fields plus palette and wallpaper preview."""
     wp = m.wallpaper_path()
@@ -49,7 +80,7 @@ def mood_js(m: Mood) -> dict[str, Any]:
         wp_name = "Unchanged"
     return {
         **m.to_dict(), **m.palette(), "slug": m.slug,
-        "wpUrl": wp.as_uri() if wp is not None and wp.exists() else "",
+        "wpUrl": thumb_url(wp) if wp is not None and wp.exists() else "",
         "wpName": wp_name,
     }
 
@@ -64,6 +95,7 @@ class VibeAPI:
         self._shortcut_moods: Optional[list[str]] = None
         self._notifier: Any = None
         self._tray: Any = None
+        self._flow: Any = None
         self._hidden = False
         self._spotify = spotify
         self._desktop = desktop
@@ -104,6 +136,7 @@ class VibeAPI:
         log.info("State push loop started.")
 
     def _changed(self) -> dict[str, Any]:
+        self._state.poke()  # services apply the change now, not at their next poll
         self._state.save()
         self._resync_shortcuts()
         return {"ok": True}
@@ -133,6 +166,18 @@ class VibeAPI:
             "running": s.running,
             "muted": s.muted,
             "paused": s.paused,
+            "pauseReason": s.pause_reason,
+            "flow": {
+                "phase": s.pomo_phase, "round": s.pomo_round,
+                "roundInSet": (max(1, s.pomo_round) - 1) % s.pomo_rounds + 1,
+                "leftS": int(round(s.pomo_left_s)), "workMood": s.pomo_work_mood,
+                "workMin": s.pomo_work_min, "breakMin": s.pomo_break_min, "longMin": s.pomo_long_min,
+                "rounds": s.pomo_rounds, "breakMood": s.pomo_break_mood,
+                "awayEnabled": s.away_enabled, "awayMin": s.away_min,
+                "rulesEnabled": s.rules_enabled, "rules": [dict(r) for r in s.mood_rules],
+                "frontApp": s.front_app, "lastRule": s.last_rule, "moodSource": s.mood_source,
+                "windows": self._flow.windows.name if self._flow is not None else "none",
+            },
             "trayEnabled": s.tray_enabled,
             "notifyKinds": list(s.notify_kinds),
             "darkMode": s.dark_mode,
@@ -203,7 +248,7 @@ class VibeAPI:
             "ok": True, "moods": [mood_js(m) for m in self._state.moods.all()],
             "max": moods.MAX_MOODS, "shapes": list(moods.SHAPES), "waves": list(moods.WAVES),
             "accents": list(moods.ACCENTS), "themeFamilies": list(moods.THEME_FAMILIES),
-            "wallpapers": [{"file": f, "name": n, "url": (moods.WALLPAPER_DIR / f).as_uri()}
+            "wallpapers": [{"file": f, "name": n, "url": thumb_url(moods.WALLPAPER_DIR / f)}
                            for f, n in moods.WALLPAPER_NAMES.items()],
             "presets": list(moods.BUILTINS),
         }
@@ -234,6 +279,9 @@ class VibeAPI:
                             st.current_vibe = mood.name
                         if original in st.mood_playlists:
                             st.mood_playlists[mood.name] = st.mood_playlists.pop(original)
+                        st.mood_rules = rules.rename_mood(st.mood_rules, original, mood.name)
+                        if st.pomo_break_mood == original:
+                            st.pomo_break_mood = mood.name
                 if mood.name != original:
                     self._rename_history(original, mood.name)
                     log.info("Mood %s renamed to %s", original, mood.name)
@@ -267,6 +315,7 @@ class VibeAPI:
                     st.current_vibe = names[i + 1] if i + 1 < len(names) else names[i - 1]
                 st.moods.remove(name)
                 st.mood_playlists.pop(name, None)
+                st.mood_rules = rules.drop_mood(st.mood_rules, name)
         except MoodError as e:
             return {"ok": False, "error": str(e)}
         log.info("Mood %s deleted", name)
@@ -313,13 +362,14 @@ class VibeAPI:
                 shutil.copyfile(src, dest)
         except OSError as e:
             return {"ok": False, "error": f"Could not copy the image: {e}"}
-        return {"ok": True, "wallpaper": str(dest), "url": dest.as_uri(),
+        return {"ok": True, "wallpaper": str(dest), "url": thumb_url(dest),
                 "name": dest.stem.replace("-", " ").replace("_", " ").title()}
 
     def reapply_vibe(self) -> dict[str, Any]:
         """Re-send every desktop setting for the current mood."""
         with self._state.lock:
             self._state.reapply_requested = True
+        self._state.poke()
         return {"ok": True}
 
     def toggle_mute(self) -> dict[str, Any]:
@@ -327,14 +377,80 @@ class VibeAPI:
             self._state.muted = not self._state.muted
         return {**self._changed(), "muted": self._state.muted}
 
-    def set_paused(self, paused: bool, source: str = "window") -> dict[str, Any]:
-        """Pause: sound off, timer and mood minutes stop, the Guardian rests."""
-        if self._state.set_paused(bool(paused)):
+    def set_paused(self, paused: bool, source: str = "window",
+                   since: Optional[float] = None) -> dict[str, Any]:
+        """Pause: sound off, timer and mood minutes stop, the Guardian rests.
+        `since` backdates the pause (away detection: from when you left)."""
+        if self._state.set_paused(bool(paused), since if paused and since else None):
+            if paused:
+                with self._state.lock:
+                    self._state.pause_reason = "away" if source == "away" else ""
             log.info("Session %s (%s).", "paused" if paused else "resumed", source)
-            if source == "outside":
+            if source == "away":
+                self._notice("pause", "Vibe paused: you're away",
+                             "Resume when you're back: the window, the panel icon or the shortcut.")
+            elif source == "outside":
                 self._notice("pause", "Vibe paused" if paused else "Vibe resumed",
                              "Sound off, timer stopped, the Guardian rests." if paused else self._state.current_vibe)
         return {"ok": True, "paused": self._state.paused}
+
+    # ── flow: Pomodoro, away, rules ──────────────────────────────────────────
+
+    def pomodoro(self, action: str) -> dict[str, Any]:
+        if self._flow is None:
+            return {"ok": False, "error": "The Flow service isn't running."}
+        p = self._flow.pomodoro
+        if action == "start":
+            p.start()
+        elif action == "stop":
+            p.stop()
+        elif action == "skip":
+            p.skip()
+        else:
+            return {"ok": False, "error": f"Unknown action {action!r}"}
+        return {"ok": True, "phase": self._state.pomo_phase}
+
+    def set_flow(self, key: str, value: Any) -> dict[str, Any]:
+        """One Flow setting: a length in minutes, a switch, or the break mood."""
+        st = self._state
+        if key in FLOW_LIMITS:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return {"ok": False, "error": "Expected a number."}
+            lo, hi = FLOW_LIMITS[key]
+            value = int(min(hi, max(lo, value)))
+            if st.pomo_phase != "off" and key in ("pomo_work_min", "pomo_break_min", "pomo_long_min"):
+                # the running phase keeps its length, minus the change
+                phase = {"pomo_work_min": "work", "pomo_break_min": "break", "pomo_long_min": "long"}[key]
+                if st.pomo_phase == phase:
+                    with st.lock:
+                        st.pomo_left_s = max(0.0, st.pomo_left_s + 60 * (value - getattr(st, key)))
+        elif key in ("away_enabled", "rules_enabled"):
+            value = bool(value)
+        elif key == "pomo_break_mood":
+            if not isinstance(value, str) or not st.moods.has(value):
+                return {"ok": False, "error": f"Unknown mood '{value}'"}
+        else:
+            return {"ok": False, "error": f"Unknown setting {key!r}"}
+        with st.lock:
+            setattr(st, key, value)
+        log.info("Flow: %s = %s", key, value)
+        return {**self._changed(), key: value}
+
+    def save_rules(self, values: Any) -> dict[str, Any]:
+        """Replace the rule list. Any invalid rule refuses the whole list."""
+        st = self._state
+        if not isinstance(values, list):
+            return {"ok": False, "error": "Expected a list of rules."}
+        if len(values) > rules.MAX_RULES:
+            return {"ok": False, "error": f"At most {rules.MAX_RULES} rules."}
+        try:
+            cleaned = [rules.clean_rule(v, st.moods.names()) for v in values]
+        except rules.RuleError as e:
+            return {"ok": False, "error": str(e)}
+        with st.lock:
+            st.mood_rules = cleaned
+        log.info("Rules saved: %d.", len(cleaned))
+        return {**self._changed(), "rules": cleaned}
 
     def status(self) -> dict[str, Any]:
         """A short summary for D-Bus and the panel icon."""

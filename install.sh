@@ -35,6 +35,7 @@ python3 -c 'import venv, ensurepip' 2>/dev/null || missing+=(python3-venv)
 python3 -c 'import gi' 2>/dev/null || missing+=(python3-gi)
 python3 -c 'import gi; gi.require_version("WebKit2", "4.1"); from gi.repository import WebKit2' 2>/dev/null || missing+=(gir1.2-webkit2-4.1)
 python3 -c 'import dbus' 2>/dev/null || missing+=(python3-dbus)
+python3 -c 'import gi; gi.require_version("Wnck", "3.0"); from gi.repository import Wnck' 2>/dev/null || missing+=(gir1.2-wnck-3.0)
 if [ ${#missing[@]} -gt 0 ]; then
   echo "Vibe needs a few system packages first. Run:"
   echo

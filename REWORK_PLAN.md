@@ -194,7 +194,7 @@ Rough effort: phases 0–1 in one session, 2–4 one to two sessions each, phase
 | 2 | More theming per mood (icon/cursor theme, text size, animations, sounds, Mint-L) + screen dim | done; live checks passed 2026-12-07 |
 | 3 | Hook scripts on mood change (`services/hooks.py`, Setup tab list) | done |
 | 4 | Pause, D-Bus service, global shortcuts, panel icon, notifications | done; live checks passed 2026-12-08 (start-by-shortcut not seen in the log) |
-| 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | not started |
+| 5 | Flow tab: Pomodoro, away detection, automatic mood rules, window tidy | built; tests and fake-bridge UI check pass; live check pending |
 | 6 | Guardian: sites by window title, silence other audio, per-mood watch lists | not started |
 
 Stage 1 notes:
@@ -221,6 +221,14 @@ Stage 4 notes:
 - Shortcuts are **on by default** (user's choice, 2026-12-08), written at every start, so a new mood gets its key straight away.
 - Live check 2026-12-08: Ctrl+Alt+2/3 switched mood from outside, Ctrl+Alt+0 paused, Ctrl+Alt+V showed the hidden window, notifications appeared with DND off, panel icon left click, menu and close-to-hide worked; desktop restored exactly. Pressing Ctrl+Alt+1 with Vibe closed left no trace in the log at first; rechecked later on 2026-12-08: it started Vibe in Focus on the Cinnamon backend, and quitting restored the desktop. Two fixes came out of it: Spotify's refused pause (nothing playing) was retried every 30 s, and the first mood change re-wrote every shortcut.
 - Found in the dry-run: pywebview's `evaluate_js` wrapper declares `var value` and `var keys` globally, so a top-level `let keys` in `vibe.js` made every state push fail. A test now reads those names from pywebview and checks `vibe.js` against them.
+
+Stage 5 notes (choices made by the user on 2026-12-08):
+- **Pomodoro:** a break switches to the break mood (default Chill) and the Guardian rests (`AppState.resting`: paused or on a break; mood minutes still count). When the break ends the work mood comes back. 25/5/15 min, long break every 4 rounds, all adjustable. The clock stops while paused and doesn't count a suspend (steps over 5 s are dropped). A mood you pick during work becomes the work mood; one you pick during a break ends the break. Stop during a break goes back to the work mood. Runtime only; the lengths are saved. The panel label counts down instead of the session time.
+- **Away:** idle past `away_min` (default 5) or the screen locked (`org.cinnamon.ScreenSaver.GetActive`) pauses Vibe, backdated to when you left, and the Pomodoro gets that time back. **Resume is by hand** (user's choice). A break doesn't count, and the count restarts after a resume or a break, so a stale idle reading can't pause again at once. Notification kind "pause".
+- **Rules** (`vibe/rules.py`, `mood_rules` in config, at most 16): by time of day (every day, weekdays, weekends) or by the app in front (window class, instance or process name, exact, lower case; 5 s in front first). Edge-triggered: a time rule fires when its minute comes (not because Vibe started in it), an app rule once per stretch of that app in front, and Vibe's own window doesn't break a stretch. No switching back. Rules wait while a Pomodoro runs or Vibe is paused; a time rule that comes during the wait is skipped, an app rule fires once the wait ends if the app is still in front. Renaming a mood moves its rules and the break mood; deleting a mood drops its rules.
+- **Window tidy** (`vibe/platform/windows.py`): libwnck as a pager client, called on the GTK thread (directly from the main thread at quit, after the loop has ended). "minimise" leaves Vibe's windows, the one in front and other workspaces alone; "workspace" uses the first empty workspace or adds one through `org.cinnamon.desktop.wm.preferences num-workspaces`, a snapshotted key, so a crash restore removes it too. Undo on mood change and at quit, before the desktop restore: minimised windows are raised bottom to top and the one in front goes back on top; windows on the tidy workspace move to the one you came from. Two moods with the same tidy mode keep the tidy in place. Minimised windows are not put back after a crash (Vibe can't know which they were then).
+- `--dry-run` and non-Cinnamon sessions use fake windows (logged, nothing moves). `install.sh` now asks for `gir1.2-wnck-3.0`.
+- Not live-checked yet: Wnck on this machine (minimise/raise, workspace add/remove, app-in-front names), the screen-lock signal, and the 5-minute away pause.
 
 ## 8. Testing
 

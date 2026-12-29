@@ -64,7 +64,14 @@ def icon_file(mood: Any, paused: bool, symbols: dict[str, str], folder: Optional
 def label_for(state: Any, now: Optional[float] = None) -> str:
     secs = state.elapsed_s(now)
     h, m = divmod(secs // 60, 60)
-    return f"{state.current_vibe}{' paused' if state.paused else ''} {h:02d}:{m:02d}"
+    status = " away" if state.paused and getattr(state, "pause_reason", "") == "away" else " paused" if state.paused else ""
+    phase = getattr(state, "pomo_phase", "off")
+    if phase != "off":
+        # the Pomodoro countdown replaces the session time
+        left = int(getattr(state, "pomo_left_s", 0))
+        what = "work" if phase == "work" else "break"
+        return f"{state.current_vibe}{status} {what} {left // 60:02d}:{left % 60:02d}"
+    return f"{state.current_vibe}{status} {h:02d}:{m:02d}"
 
 
 # ── the icon ──────────────────────────────────────────────────────────────────

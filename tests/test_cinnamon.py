@@ -27,6 +27,7 @@ class FakeGSettings:
             "org.cinnamon.desktop.interface enable-animations": "true",
             "org.cinnamon desktop-effects": "true",
             "org.cinnamon.desktop.sound event-sounds": "false",
+            "org.cinnamon.desktop.wm.preferences num-workspaces": "4",
         }
         self.original = dict(self.store)
         self.backlight = 30
@@ -275,3 +276,28 @@ def test_coarse_backlight_steps_still_restore(gs):
     gs.backlight = 26                    # a real hand change is still respected
     desk.restore(snap)
     assert gs.backlight == 26
+
+
+def test_added_workspace_is_restored(desk, gs):
+    snap = desk.snapshot()
+    desk.set_workspace_count(5)
+    assert gs.store["org.cinnamon.desktop.wm.preferences num-workspaces"] == "5"
+    desk.set_workspace_count(None)
+    assert gs.store["org.cinnamon.desktop.wm.preferences num-workspaces"] == "4"
+    desk.set_workspace_count(5)
+    desk.restore(snap)
+    assert gs.store == gs.original
+
+
+def test_batch_writes_the_theme_once(desk, gs):
+    desk.snapshot()
+    desk.set_dark_mode(True)
+    gs.writes.clear()
+    with desk.batch():
+        desk.set_dark_mode(False)
+        desk.set_accent("Sand")
+    assert gs.writes.count("org.cinnamon.desktop.interface gtk-theme") == 1
+    assert gs.store["org.cinnamon.desktop.interface gtk-theme"] == "'Mint-Y-Sand'"
+    gs.writes.clear()
+    desk.set_accent("Sand")  # same theme again: no reload
+    assert "org.cinnamon.desktop.interface gtk-theme" not in gs.writes

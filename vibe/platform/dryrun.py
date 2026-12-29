@@ -30,6 +30,7 @@ class DryRunDesktop(Desktop):
             "animations": None,
             "event_sounds": None,
             "brightness": None,
+            "workspace_count": None,
         }
 
     def _record(self, what: str, value: Any) -> None:
@@ -82,6 +83,9 @@ class DryRunDesktop(Desktop):
 
     def set_brightness(self, factor: Optional[float]) -> None:
         self._extra("brightness", factor)
+
+    def set_workspace_count(self, count: Optional[int]) -> None:
+        self._extra("workspace_count", count)
 
     def _extra(self, what: str, value: Any) -> None:
         # like the real backend: "yours" is a no-op unless Vibe changed it

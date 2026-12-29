@@ -6,3 +6,4 @@ pygame>=2.5
 numpy>=1.26
 psutil>=5.9
 requests>=2.31
+Pillow>=10.0

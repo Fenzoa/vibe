@@ -93,7 +93,7 @@ window.addEventListener("pywebviewready", async () => {
   const s = await api("get_state");
   if (s) applyState(s);
   refreshData();
-  setInterval(refreshData, 20000);
+  setInterval(() => { if (!document.hidden) refreshData(); }, 20000);
 });
 
 async function refreshData() {
@@ -115,7 +115,7 @@ function applyState(s) {
   if (!firstRun && (prevMood !== s.currentVibe || prevCount !== s.interceptCount)) setTimeout(refreshData, 400);
 
   renderTop(); renderMinis(); renderNowPlaying(); renderMixer(); renderSoundTab();
-  renderGuardSettings(); renderDesk(); renderSetup(); renderControl(); renderMoodList();
+  renderGuardSettings(); renderDesk(); renderSetup(); renderControl(); renderMoodList(); renderFlow();
   if (changed("cat", [mood, s.moods])) renderCatalogue();
   if (changed("watch", [s.blockedProcesses, s.unlockedUntil])) renderWatch();
   if (changed("books", [s.selectedBooks])) renderShelf();
@@ -150,10 +150,31 @@ document.querySelector(".tabs").addEventListener("keydown", (e) => {
   const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
   showTab(next.dataset.tab); next.focus();
 });
+const tabBar = document.querySelector(".tabs");
+const tabOrder = [...tabBar.querySelectorAll("button")].map((b) => b.dataset.tab);
+// slide the white block under the selected tab
+function placeTabMark(instant = false) {
+  const b = tabBar.querySelector('[aria-selected="true"]');
+  if (!b) return;
+  tabBar.classList.toggle("still", instant);
+  tabBar.style.setProperty("--tx", `${b.offsetLeft}px`);
+  tabBar.style.setProperty("--tw", `${b.offsetWidth}px`);
+}
 function showTab(name) {
+  if (name === currentTab && $(`t-${name}`).classList.contains("on")) return;
+  const back = tabOrder.indexOf(name) < tabOrder.indexOf(currentTab);
   currentTab = name;
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false"));
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === `t-${name}`));
+  tabBar.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false"));
+  placeTabMark();
+  document.querySelectorAll(".tab").forEach((t) => {
+    const on = t.id === `t-${name}`;
+    t.classList.toggle("on", on);
+    if (on) t.classList.toggle("back", back);
+  });
+  // let the slide start on this frame; load and draw on the next
+  requestAnimationFrame(() => setTimeout(() => { if (currentTab === name) tabWork(name); }));
+}
+function tabWork(name) {
   if (name === "guard") markCatchesSeen();
   if (name === "sound" || name === "setup") loadSpotifyLists();
   if (name === "guard" && !shelf) loadShelf();
@@ -161,10 +182,11 @@ function showTab(name) {
   if (name === "setup") { loadHooks(); loadKeys(); }
   if (name === "log") refreshLog();
   if (name === "moods") { if (!meta) loadMeta(); if (!deskOpts) loadDeskOpts(); renderMoodList(true); renderEditor(); }
-  requestAnimationFrame(() => { drawAllTimelines(); renderWeek(); renderLogDays(); });
+  drawAllTimelines(); renderWeek(); renderLogDays();
 }
 setInterval(() => { if (currentTab === "log") refreshLog(); if (currentTab === "setup") loadHooks(); }, 5000);
-new ResizeObserver(() => drawAllTimelines()).observe(document.body);
+new ResizeObserver(() => { drawAllTimelines(); placeTabMark(true); }).observe(document.body);
+document.fonts?.ready.then(() => placeTabMark(true));
 
 // ── timeline ──────────────────────────────────────────────────────────────────
 function catches() { return (timeline?.events || []).filter((e) => CATCH.has(e.action)); }
@@ -273,10 +295,20 @@ function drawTimeline(svg, opt) {
 // The wave scrolls left one wavelength per beat; the point under the mascot then rises
 // and falls as amp·sin(2π·phase), and the mascot tilts with the slope there.
 const BEAT_MS = 1600;
-let riderWave = null;
+let riderWave = null, waveCache = null, waveTab = null;
+// cache the visible tab's wave groups; re-query only when the tab element changes
+function waveGroups() {
+  const tab = document.querySelector(".tab.on");
+  if (tab !== waveTab || !waveCache?.[0]?.isConnected) { waveTab = tab; waveCache = tab ? [...tab.querySelectorAll("g[data-period]")] : []; }
+  return waveCache;
+}
+document.addEventListener("visibilitychange", () => {
+  document.body.classList.toggle("hidden", document.hidden);
+  if (!document.hidden && window.pywebview?.api) refreshData();
+});
 function beat(t) {
   const ph = (t % BEAT_MS) / BEAT_MS, a = 2 * Math.PI * ph;
-  document.querySelectorAll(".tab.on g[data-period]").forEach((g) => g.setAttribute("transform", `translate(${(-ph * g.dataset.period).toFixed(2)} 0)`));
+  waveGroups().forEach((g) => g.setAttribute("transform", `translate(${(-ph * g.dataset.period).toFixed(2)} 0)`));
   const r = $("rider");
   if (riderWave) {
     const { amp, period } = riderWave;
@@ -459,7 +491,7 @@ new ResizeObserver(() => { renderWeek(); renderLogDays(); }).observe($("wk-chart
 const SWATCHES = ["#5f8bff", "#33c29a", "#ff7eb6", "#ff6a3d", "#9a7bff", "#2ec5e8", "#7ad151", "#e05cff", "#ff8f6b", "#4fd1c5", "#c7a6ff", "#f2f2f2"];
 const SHAPE_NAME = { focus: "Round", chill: "Puddle", happy: "Star", stress: "Kettle", sleep: "Moon" };
 const EDITABLE = ["name", "colour", "shape", "kana", "note", "wave", "wallpaper", "accent", "dark", "warmth",
-  "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness"];
+  "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness", "tidy"];
 const NULLABLE = new Set(["accent", "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness"]);
 let deskOpts = null;    // list_desktop_options(): installed icon and cursor themes
 // [field, label, help, options as [value, text]]; value "" = keep yours
@@ -470,6 +502,7 @@ const EXTRAS = () => [
   ["text_scale", "Text size", "Size of all desktop text", [0.9, 1, 1.1, 1.25, 1.5].map((v) => [v, `${Math.round(v * 100)}%`])],
   ["animations", "Animations", "Window and menu effects", [[true, "On"], [false, "Off"]]],
   ["event_sounds", "System sounds", "Clicks and alerts", [[true, "On"], [false, "Off"]]],
+  ["tidy", "Window tidy", "When the mood starts; windows come back when it ends", [["minimise", "Minimise rest"], ["workspace", "New workspace"]]],
   ["brightness", "Screen brightness", deskOpts && !deskOpts.backlight ? "No backlight found on this computer" : "Share of your own brightness", [0.9, 0.8, 0.7, 0.6, 0.5].map((v) => [v, `${Math.round(v * 100)}% of yours`])],
 ];
 let meta = null;        // list_moods(): limits and choices
@@ -510,11 +543,11 @@ function renderExtras() {
   const d = edit.draft;
   if (document.activeElement?.closest?.("#m-extras")) return;   // don't redraw an open select
   $("m-extras").innerHTML = EXTRAS().map(([k, label, help, opts]) => {
-    const cur = d[k] ?? "";
+    const cur = k === "tidy" ? (d.tidy && d.tidy !== "off" ? d.tidy : "") : d[k] ?? "";
     const list = opts.some(([v]) => String(v) === String(cur)) || cur === "" ? opts : [...opts, [cur, `${cur} (not installed)`]];
     const off = k === "brightness" && deskOpts && !deskOpts.backlight;
     return `<div class="set${cur === "" ? "" : " on"}"><div><div class="lbl-l">${label}</div><div class="sub">${esc(help)}</div></div>
-      <select class="sel" data-extra="${k}" aria-label="${label}"${off ? " disabled" : ""}><option value="">Keep yours</option>${list.map(([v, t]) => `<option value="${esc(JSON.stringify(v))}"${String(v) === String(cur) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+      <select class="sel" data-extra="${k}" aria-label="${label}"${off ? " disabled" : ""}><option value="">${k === "tidy" ? "Leave as is" : "Keep yours"}</option>${list.map(([v, t]) => `<option value="${esc(JSON.stringify(v))}"${String(v) === String(cur) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
   }).join("");
 }
 
@@ -632,7 +665,7 @@ $("m-form").addEventListener("input", (e) => {
 $("m-form").addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "m-accent") setDraft("accent", t.value || null);
-  if (t.dataset.extra) { t.blur(); setDraft(t.dataset.extra, t.value === "" ? null : JSON.parse(t.value)); }
+  if (t.dataset.extra) { t.blur(); setDraft(t.dataset.extra, t.value === "" ? (t.dataset.extra === "tidy" ? "off" : null) : JSON.parse(t.value)); }
 });
 $("m-form").addEventListener("click", (e) => {
   if (!edit) return;
@@ -891,6 +924,7 @@ const KEY_LABEL = {
   "org.cinnamon.desktop.interface cursor-theme": "Cursor",
   "org.cinnamon.desktop.interface text-scaling-factor": "Text size",
   "org.cinnamon.desktop.interface enable-animations": "App animations",
+  "org.cinnamon.desktop.wm.preferences num-workspaces": "Workspaces",
   "org.cinnamon desktop-effects": "Window effects",
   "org.cinnamon.desktop.sound event-sounds": "System sounds",
   "backlight percentage": "Brightness",
@@ -920,6 +954,101 @@ async function loadChanges() {
     ? `<div class="drow hd"><span></span><span>BEFORE</span><span>NOW</span></div>` + rows.map((x) => `<div class="drow"><span>${esc(x.label)}</span><span class="sub">${esc(x.b)}</span><span class="${x.b === x.n ? "same" : "chg"}">${esc(x.n)}</span></div>`).join("")
     : '<div class="sub">Nothing changed yet.</div>');
 }
+
+// ── flow tab ──────────────────────────────────────────────────────────────────
+let flowLeft = 0;            // Pomodoro seconds left, counted down between pushes
+let ruleKind = "time";
+const TIDY_OPTS = [["off", "Leave as is"], ["minimise", "Minimise rest"], ["workspace", "New workspace"]];
+const moodOptions = (cur) => ORDER.map((n) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(n)}</option>`).join("");
+const ruleWhen = (r) => r.kind === "time" ? `${r.at}${r.days === "all" ? "" : ` ${r.days.toUpperCase()}`}` : `${r.app.toUpperCase()} IN FRONT`;
+
+function drawPomo() {
+  const f = S?.flow; if (!f) return;
+  $("f-left").textContent = mmss(f.phase === "off" ? f.workMin * 60 : Math.max(0, flowLeft));
+}
+function renderFlow() {
+  const f = S.flow; if (!f) return;
+  flowLeft = f.leftS;
+  const on = f.phase !== "off", brk = f.phase === "break" || f.phase === "long";
+  const stopped = S.paused ? " The clock stops while Vibe is paused." : "";
+  $("f-phase").textContent = !on ? "OFF" : brk ? (f.phase === "long" ? "LONG BREAK" : "BREAK") : `ROUND ${f.roundInSet} OF ${f.rounds}`;
+  $("f-left").classList.toggle("idle", !on); $("f-left").classList.toggle("brk", brk);
+  drawPomo();
+  $("f-rounds").innerHTML = Array.from({ length: f.rounds }, (_, i) => {
+    const n = i + 1, done = on && (n < f.roundInSet || (brk && n === f.roundInSet));
+    return `<i class="${done ? "done" : on && n === f.roundInSet ? "now" : ""}"></i>`;
+  }).join("");
+  $("f-line").textContent = !on ? `${f.workMin} min of work, then ${f.breakMin} min in ${f.breakMood}.`
+    : brk ? `Back to ${f.workMood} when the break ends.${stopped}` : `Working in ${f.workMood}.${stopped}`;
+  $("f-start").textContent = on ? "Stop" : "Start";
+  $("f-skip").disabled = !on; $("f-skip").textContent = brk ? "End break" : "Break now";
+  $("f-work").textContent = `${f.workMin} min`; $("f-break").textContent = `${f.breakMin} min`;
+  $("f-long").textContent = `${f.longMin} min`; $("f-rounds-n").textContent = `${f.rounds}`;
+  $("f-long-sub").textContent = `After every ${f.rounds} rounds`;
+  if (changed("fbmood", [ORDER, f.breakMood]) || !$("f-bmood").options.length) $("f-bmood").innerHTML = moodOptions(f.breakMood);
+
+  setToggle($("f-away"), f.awayEnabled);
+  $("f-away-min").textContent = `${f.awayMin} min`;
+  $("f-away-st").textContent = S.paused && S.pauseReason === "away" ? "PAUSED: AWAY" : S.paused ? "PAUSED" : f.awayEnabled ? "WATCHING" : "OFF";
+
+  if (changed("ftidy", [S.moods, mood, f.windows])) {
+    const none = f.windows === "none";
+    $("f-tidy-st").textContent = none ? "NEEDS X11 AND LIBWNCK" : "AT MOOD START";
+    $("f-tidy").innerHTML = ORDER.map((n) => `<div class="trow">${mascot(n, 26, n === mood)}<span class="name">${esc(n)}</span>
+      <select class="sel" data-tidy="${esc(n)}" aria-label="Window tidy for ${esc(n)}"${none ? " disabled" : ""}>${TIDY_OPTS.map(([v, t]) => `<option value="${v}"${(MOODS[n].tidy || "off") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>`).join("");
+  }
+
+  setToggle($("f-rules-on"), f.rulesEnabled);
+  $("f-rules").classList.toggle("rules-off", !f.rulesEnabled);
+  if (changed("frules", [f.rules, ORDER])) {
+    $("f-rules").innerHTML = f.rules.map((r, i) => `<div class="rrow"><span class="when">${esc(ruleWhen(r))}</span><span class="name">${esc(r.mood)}</span>
+      <button class="ib sm" data-unrule="${i}" aria-label="Remove rule ${esc(ruleWhen(r))}"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>`).join("")
+      || '<div class="sub">No rules yet. Add one above.</div>';
+  }
+  if (changed("frmood", [ORDER]) || !$("f-rmood").options.length) $("f-rmood").innerHTML = moodOptions(mood);
+  const apps = [...new Set([f.frontApp, ...(S.blockedProcesses || []).map((p) => p.toLowerCase())].filter(Boolean))];
+  if (changed("fapps", apps)) $("f-apps").innerHTML = apps.map((a) => `<option value="${esc(a)}">`).join("");
+  $("f-front").textContent = [f.frontApp && `Last app in front: ${f.frontApp}`, f.lastRule && `Last rule: ${f.lastRule}`].filter(Boolean).join(" · ");
+}
+setInterval(() => {
+  const f = S?.flow;
+  if (!f || f.phase === "off" || S.paused) return;
+  flowLeft -= 1; drawPomo();
+}, 1000);
+
+$("f-start").addEventListener("click", () => api("pomodoro", S.flow.phase === "off" ? "start" : "stop"));
+$("f-skip").addEventListener("click", () => api("pomodoro", "skip"));
+document.querySelectorAll("[data-fstep]").forEach((b) => b.addEventListener("click", () => {
+  const k = b.dataset.fstep, f = S.flow;
+  const cur = { pomo_work_min: f.workMin, pomo_break_min: f.breakMin, pomo_long_min: f.longMin, pomo_rounds: f.rounds, away_min: f.awayMin }[k];
+  api("set_flow", k, cur + Number(b.dataset.d));
+}));
+$("f-bmood").addEventListener("change", (e) => api("set_flow", "pomo_break_mood", e.target.value));
+$("f-away").addEventListener("click", () => api("set_flow", "away_enabled", !S.flow.awayEnabled));
+$("f-rules-on").addEventListener("click", () => api("set_flow", "rules_enabled", !S.flow.rulesEnabled));
+$("f-tidy").addEventListener("change", async (e) => {
+  const t = e.target.closest("[data-tidy]"); if (!t) return;
+  const r = await api("save_mood", { tidy: t.value }, t.dataset.tidy);
+  if (r?.ok) toast(`${t.dataset.tidy}: ${TIDY_OPTS.find(([v]) => v === t.value)[1].toLowerCase()}`);
+});
+$("f-kind").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-k]"); if (!b) return;
+  ruleKind = b.dataset.k;
+  document.querySelectorAll("#f-kind .chip").forEach((c) => setToggle(c, c.dataset.k === ruleKind));
+  document.querySelectorAll("#f-add .rkind").forEach((s) => { s.hidden = s.dataset.for !== ruleKind; });
+});
+$("f-add").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const rule = ruleKind === "time"
+    ? { kind: "time", at: $("f-at").value, days: $("f-days").value, mood: $("f-rmood").value }
+    : { kind: "app", app: $("f-app").value.trim(), mood: $("f-rmood").value };
+  const r = await api("save_rules", [...S.flow.rules, rule]);
+  if (r?.ok) { if (ruleKind === "app") $("f-app").value = ""; toast(`Rule added: ${ruleWhen(r.rules[r.rules.length - 1]).toLowerCase()} → ${rule.mood}`); }
+});
+$("f-rules").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-unrule]"); if (!b) return;
+  api("save_rules", S.flow.rules.filter((_, i) => i !== Number(b.dataset.unrule)));
+});
 
 // ── log tab ───────────────────────────────────────────────────────────────────
 function renderLogDays() {

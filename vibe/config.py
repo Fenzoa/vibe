@@ -87,6 +87,15 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "shortcuts_prefix",
     "tray_enabled",
     "notify_kinds",
+    "pomo_work_min",
+    "pomo_break_min",
+    "pomo_long_min",
+    "pomo_rounds",
+    "pomo_break_mood",
+    "away_enabled",
+    "away_min",
+    "rules_enabled",
+    "mood_rules",
 )
 
 

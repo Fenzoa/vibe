@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -24,6 +25,7 @@ NOTIFICATIONS = "org.cinnamon.desktop.notifications"
 CINNAMON = "org.cinnamon"
 COLOR = "org.cinnamon.settings-daemon.plugins.color"
 SOUND = "org.cinnamon.desktop.sound"
+WM_PREFS = "org.cinnamon.desktop.wm.preferences"
 
 KEYS: list[tuple[str, str]] = [
     (BACKGROUND, "picture-uri"),
@@ -42,6 +44,7 @@ KEYS: list[tuple[str, str]] = [
     (INTERFACE, "enable-animations"),
     (CINNAMON, "desktop-effects"),
     (SOUND, "event-sounds"),
+    (WM_PREFS, "num-workspaces"),
 ]
 
 # Not a gsettings key: the laptop backlight, set through Cinnamon's power
@@ -136,6 +139,9 @@ class CinnamonDesktop(Desktop):
         self._original_family: Optional[str] = None
         # what snapshot() saw, and which keys Vibe has written since
         self._orig: dict[str, str] = {}
+        self._held = False          # inside batch(): theme writes wait for the end
+        self._theme_due = False
+        self._theme_name: Optional[str] = None
         self._written: set[str] = set()
         self._snapped = False
         self._backlight_set: Optional[int] = None
@@ -213,6 +219,7 @@ class CinnamonDesktop(Desktop):
     def restore(self, snap: dict[str, Any]) -> None:
         """Put back what Vibe changed. After a crash (no snapshot in this run)
         everything in the saved file is put back."""
+        self._theme_name = None  # the theme on screen is the user's again
         failed = []
         recovering = not self._snapped
         for full_key, raw in snap.items():
@@ -264,8 +271,22 @@ class CinnamonDesktop(Desktop):
         self._family = wanted
         self._apply_theme()
 
+    @contextmanager
+    def batch(self):
+        self._held, self._theme_due = True, False
+        try:
+            yield
+        finally:
+            self._held = False
+            if self._theme_due:
+                self._theme_due = False
+                self._apply_theme()
+
     def _apply_theme(self) -> None:
         if self._dark is None:
+            return
+        if self._held:
+            self._theme_due = True
             return
         accent = self._accent or self._original_accent
         family = self._family or self._original_family or "Mint-Y"
@@ -273,6 +294,9 @@ class CinnamonDesktop(Desktop):
         if not self._theme_check(name):
             log.warning("Theme %s is not installed; leaving the theme alone.", name)
             return
+        if name == self._theme_name and f"{INTERFACE} gtk-theme" in self._written:
+            return
+        self._theme_name = name
         self._set(INTERFACE, "gtk-theme", _quote(name))
         if self._shell_check(name):
             self._set(CINNAMON_THEME, "name", _quote(name))
@@ -313,6 +337,9 @@ class CinnamonDesktop(Desktop):
             self._orig[BACKLIGHT] = str(base)
         target = max(MIN_BACKLIGHT, round(base * float(factor)))
         self._backlight_set = self._put_backlight(target) if target != current else current
+
+    def set_workspace_count(self, count: Optional[int]) -> None:
+        self._set_or_yours(WM_PREFS, "num-workspaces", None if count is None else str(int(count)))
 
     def set_temperature(self, kelvin: int) -> None:
         if kelvin >= 6500:

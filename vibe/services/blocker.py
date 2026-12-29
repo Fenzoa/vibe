@@ -132,7 +132,7 @@ class BlockerModule:
             self._flush_vibe_time()
             self.last_flush = now
 
-        if self.state.blocked_processes and not self.state.paused:
+        if self.state.blocked_processes and not self.state.resting:
             self._watchdog(vibe)
 
         for k in [k for k, ts in self._cooldowns.items() if now - ts > COOLDOWN_S]:

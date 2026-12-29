@@ -31,6 +31,7 @@
     <button role="tab" data-tab="sound" aria-selected="false">SOUND</button>
     <button role="tab" data-tab="guard" aria-selected="false">GUARD<span class="dot" id="guard-dot"></span></button>
     <button role="tab" data-tab="desk" aria-selected="false">DESK</button>
+    <button role="tab" data-tab="flow" aria-selected="false">FLOW</button>
     <button role="tab" data-tab="log" aria-selected="false">LOG</button>
     <button role="tab" data-tab="setup" aria-selected="false">SETUP</button>
   </nav>
@@ -201,6 +202,52 @@
           <div class="h"><span>WHAT VIBE CHANGED</span><span>PUT BACK WHEN VIBE QUITS</span></div>
           <div id="d-changes"></div>
           <div class="tr" style="margin-top:14px"><button class="btn" id="d-reapply">Re-apply this mood</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FLOW -->
+  <section class="tab" id="t-flow" role="tabpanel">
+    <div class="mini" data-mini></div>
+    <div class="g3">
+      <div class="pane">
+        <div class="h"><span>POMODORO</span><span id="f-phase"></span></div>
+        <div class="pomo">
+          <div class="ptimer" id="f-left">25:00</div>
+          <div class="pround" id="f-rounds" aria-hidden="true"></div>
+        </div>
+        <div class="sub" id="f-line"></div>
+        <div class="tr" style="margin:10px 0 6px"><button class="btn" id="f-start">Start</button><button class="btn ghost" id="f-skip">Skip</button></div>
+        <div class="set"><div><div class="lbl-l">Work</div><div class="sub">Runs in the mood you're in</div></div><span class="step"><button data-fstep="pomo_work_min" data-d="-5" aria-label="Less">−</button><b id="f-work"></b><button data-fstep="pomo_work_min" data-d="5" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Break</div><div class="sub">The Guardian rests</div></div><span class="step"><button data-fstep="pomo_break_min" data-d="-1" aria-label="Less">−</button><b id="f-break"></b><button data-fstep="pomo_break_min" data-d="1" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Long break</div><div class="sub" id="f-long-sub"></div></div><span class="step"><button data-fstep="pomo_long_min" data-d="-5" aria-label="Less">−</button><b id="f-long"></b><button data-fstep="pomo_long_min" data-d="5" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Rounds</div><div class="sub">Before each long break</div></div><span class="step"><button data-fstep="pomo_rounds" data-d="-1" aria-label="Less">−</button><b id="f-rounds-n"></b><button data-fstep="pomo_rounds" data-d="1" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Break mood</div><div class="sub">Picking a mood during a break ends it</div></div><select class="sel" id="f-bmood" aria-label="Break mood"></select></div>
+      </div>
+      <div class="pane">
+        <div class="h"><span>AWAY</span><span id="f-away-st"></span></div>
+        <div class="set"><div><div class="lbl-l">Pause when away</div><div class="sub">No keyboard or mouse, or the screen locked. You resume it yourself.</div></div><button class="tg" id="f-away" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+        <div class="set"><div><div class="lbl-l">Away after</div><div class="sub">The pause counts from when you left</div></div><span class="step"><button data-fstep="away_min" data-d="-1" aria-label="Less">−</button><b id="f-away-min"></b><button data-fstep="away_min" data-d="1" aria-label="More">+</button></span></div>
+        <div class="h" style="margin-top:22px"><span>WINDOW TIDY</span><span id="f-tidy-st">AT MOOD START</span></div>
+        <div id="f-tidy"></div>
+        <div class="sub" style="margin-top:8px">Windows come back when the mood ends or Vibe quits.</div>
+      </div>
+      <div class="pane stack">
+        <div>
+          <div class="h"><span>MOOD RULES</span><button class="tg" id="f-rules-on" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+          <form class="radd" id="f-add">
+            <span class="chips" id="f-kind" role="group" aria-label="Rule kind"><button type="button" class="chip" data-k="time" aria-pressed="true">AT</button><button type="button" class="chip" data-k="app" aria-pressed="false">APP</button></span>
+            <span class="rkind" data-for="time"><input class="inp" type="time" id="f-at" value="09:00" aria-label="Time"><select class="sel" id="f-days" aria-label="Days"><option value="all">every day</option><option value="weekdays">weekdays</option><option value="weekends">weekends</option></select></span>
+            <span class="rkind" data-for="app" hidden><input class="inp" id="f-app" placeholder="code" aria-label="App name" autocomplete="off" list="f-apps"><datalist id="f-apps"></datalist></span>
+            <span class="rgo"><select class="sel" id="f-rmood" aria-label="Mood"></select>
+            <button class="ib pri" aria-label="Add rule"><svg width="14" height="14"><use href="#i-plus"/></svg></button></span>
+          </form>
+          <div class="sub" id="f-front"></div>
+        </div>
+        <div style="overflow:auto;min-height:0">
+          <div id="f-rules"></div>
+          <div class="sub" style="margin-top:8px">A rule starts a mood and never switches back. Rules wait while a Pomodoro runs or Vibe is paused.</div>
         </div>
       </div>
     </div>

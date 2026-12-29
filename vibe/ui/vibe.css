@@ -32,10 +32,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* ── top bar ── */
 .bar { display: flex; align-items: center; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--w); min-width: 0; }
 .logo { font-size: 18px; letter-spacing: .02em; }
-.tabs { display: flex; margin-left: 8px; height: 100%; }
-.tabs button { display: flex; align-items: center; padding: 0 12px; color: var(--dim); letter-spacing: .08em; }
+.tabs { display: flex; margin-left: 8px; height: 100%; position: relative; }
+.tabs::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--tw, 0); transform: translateX(var(--tx, 0)); background: var(--w); transition: transform .34s cubic-bezier(.16, 1, .3, 1), width .34s cubic-bezier(.16, 1, .3, 1); }
+.tabs.still::before { transition: none; }
+.tabs button { display: flex; align-items: center; padding: 0 12px; color: var(--dim); letter-spacing: .08em; position: relative; transition: color .2s; }
 .tabs button:hover { color: #fff; }
-.tabs button[aria-selected="true"] { background: var(--w); color: var(--k); font-weight: 700; }
+.tabs button[aria-selected="true"] { color: var(--k); font-weight: 700; }
 .tabs .dot { width: 6px; height: 6px; background: var(--guard); margin-left: 6px; display: none; }
 .tabs .dot.on { display: inline-block; animation: blink 1.1s steps(2, jump-none) infinite; }
 .st { margin-left: auto; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -45,7 +47,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* ── tabs ── */
 main { min-height: 0; position: relative; }
 .tab { display: none; height: 100%; min-height: 0; }
-.tab.on { display: grid; grid-template-rows: 58px 1fr; animation: enter .45s cubic-bezier(.16, 1, .3, 1) both; }
+.tab.on { display: grid; grid-template-rows: 58px 1fr; }
+/* switching tabs: the page slides in from the side of the tab you came from, its rows one after another */
+.tab.on > * { animation: tab-in .36s cubic-bezier(.16, 1, .3, 1) both; }
+.tab.on.back > * { animation-name: tab-back; }
+.tab.on > :nth-child(2) { animation-delay: .04s; }
+.tab.on > :nth-child(n+3) { animation-delay: .08s; }
 #t-session.on { grid-template-rows: clamp(150px, 31vh, 250px) clamp(180px, 34vh, 290px) 1fr; }
 @media (max-height: 680px) { #t-session.on { grid-template-rows: 150px 178px 1fr; } .c .note { display: none; } .c { grid-template-rows: auto 1fr auto; } }
 .pane { padding: 14px 16px; border-right: 1px solid var(--line); overflow: auto; min-height: 0; }
@@ -344,12 +351,18 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 
 /* ── mascots ── */
 .mz { transform-box: fill-box; transform-origin: 50% 80%; }
+.mz.live { will-change: transform; }
 .mz.live.mz-focus { animation: nod 3.2s ease-in-out infinite; }
 .mz.live.mz-chill { animation: melt 4s ease-in-out infinite; }
-.mz.live.mz-happy { animation: hop .9s cubic-bezier(.3, 0, .3, 1) infinite; }
+.mz.live.mz-happy { transform-origin: 50% 52%; animation: spin 6s linear infinite; }
 .mz.live.mz-stress { animation: shake .25s steps(2) infinite; }
-.mz.live.mz-sleep { animation: drift 5s ease-in-out infinite; }
-.c:not(.now):hover .mz { animation: hop .5s cubic-bezier(.3, 0, .3, 1) 1; }
+.mz.live.mz-sleep { transform-origin: 50% 60%; animation: rock 4.4s ease-in-out infinite; }
+.c:not(.now):hover .mz-focus { animation: nod 1s ease-in-out 1; }
+.c:not(.now):hover .mz-chill { animation: melt 1s ease-in-out 1; }
+.c:not(.now):hover .mz-happy { transform-origin: 50% 52%; animation: spin .7s cubic-bezier(.3, 0, .3, 1) 1; }
+.c:not(.now):hover .mz-stress { animation: shake .25s steps(2) 3; }
+.c:not(.now):hover .mz-sleep { transform-origin: 50% 60%; animation: rock 1.2s ease-in-out 1; }
+body.hidden .mz, body.hidden .scan, body.hidden .badge { animation-play-state: paused; }
 
 /* ── motion ── */
 @keyframes run2 { to { transform: translateX(-19px); } }
@@ -359,10 +372,12 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 @keyframes melt { 50% { transform: scale(1.08, .9); } }
 @keyframes hop { 0%, 100% { transform: translateY(0) scale(1.05, .95); } 45% { transform: translateY(-10px) scale(.97, 1.03); } }
 @keyframes shake { 50% { transform: translateX(1.5px) rotate(1deg); } }
-@keyframes drift { 50% { transform: translateY(-5px) rotate(-4deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rock { 0%, 100% { transform: translateX(-4px) rotate(-14deg); } 50% { transform: translateX(4px) rotate(14deg); } }
 @keyframes pop { 0%, 80%, 100% { transform: scale(1); } 86% { transform: scale(1.12); } }
 @keyframes rowin { from { clip-path: inset(0 100% 0 0); } }
-@keyframes enter { from { opacity: 0; filter: blur(3px); } }
+@keyframes tab-in { from { opacity: 0; transform: translateX(18px); } }
+@keyframes tab-back { from { opacity: 0; transform: translateX(-18px); } }
 @keyframes veil { to { background-position: 66px 0; } }
 .blinker { animation: blink 1.1s steps(2, jump-none) infinite; }
 @media (prefers-reduced-motion: reduce) {
@@ -376,3 +391,27 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 .keylist .k b { color: #fff; font-weight: 400; min-width: 10px; }
 .keylist.off .k b { color: var(--dim); }
 .keylist .clash { grid-column: 1 / -1; color: #fff; padding-top: 4px; }
+
+/* ── flow tab ── */
+.pomo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 2px 0 8px; }
+.ptimer { background: #fff; color: #000; padding: 8px 14px; font: 700 clamp(30px, 6vh, 46px)/1 var(--mono); letter-spacing: -.04em; }
+.ptimer.brk { background: var(--mood-p); color: var(--mood-ink); }
+.ptimer.idle, body.paused .ptimer { background: var(--k); color: var(--dim); box-shadow: inset 0 0 0 1px var(--dim); }
+.pround { display: flex; gap: 4px; padding-bottom: 4px; }
+.pround i { width: 10px; height: 10px; border: 1px solid #fff; }
+.pround i.done { background: #fff; }
+.pround i.now { background: var(--mood); border-color: var(--mood); }
+.radd { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 8px; }
+.radd .rkind { display: inline-flex; gap: 6px; }
+.radd .rkind[hidden] { display: none; }
+.radd .rgo { display: inline-flex; gap: 6px; flex: 1; min-width: 150px; }
+.radd .rgo .sel { flex: 1; }
+.radd .inp { width: 104px; }
+.radd input[type=time]::-webkit-calendar-picker-indicator { filter: invert(1); }
+.rrow { display: grid; grid-template-columns: 1fr auto 22px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--hair); }
+.rrow .when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow .name { font-size: 16px; }
+.rules-off .rrow { color: var(--dim); }
+.trow { display: grid; grid-template-columns: 30px 1fr 140px; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--hair); }
+.trow .name { font-size: 16px; }
+.trow select.sel { width: 100%; }
