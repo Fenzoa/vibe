@@ -120,7 +120,7 @@ function applyState(s) {
   renderTop(); renderMinis(); renderNowPlaying(); renderMixer(); renderSoundTab();
   renderGuardSettings(); renderDesk(); renderSetup(); renderControl(); renderMoodList(); renderFlow();
   if (changed("cat", [mood, s.moods])) renderCatalogue();
-  if (changed("watch", [s.blockedProcesses, s.unlockedUntil])) renderWatch();
+  if (changed("watch", [s.blockedProcesses, s.blockedSites, s.unlockedUntil, s.moods, mood])) renderWatch();
   if (changed("books", [s.selectedBooks])) renderShelf();
   if (changed("tlmood", [mood, s.binauralWave, s.moods])) drawAllTimelines();
   if (moodsChanged && !firstRun) { renderWeek(); renderLogDays(); }
@@ -523,7 +523,7 @@ function renderGuardToday() {
   $("g-tally").title = "catches / oaths / unlocks this session";
   const evs = [...(history?.today || [])].reverse();
   const unseen = newestUnseen();
-  const watching = (S.blockedProcesses || []).filter((p) => !evs.some((e) => e.process.toLowerCase() === p.toLowerCase()));
+  const watching = [...(S.watching?.apps || []), ...(S.watching?.sites || [])].filter((p) => !evs.some((e) => e.process.toLowerCase() === p.toLowerCase()));
   const html = evs.slice(0, watching.length ? 4 : 5).map((e) => `<div class="row${unseen && Math.abs(e.ts - unseen.ts) < 1 && CATCH.has(e.action) ? " new" : ""}"><span>${hhmm(e.ts)}</span><span>${esc(e.process)}</span><span>${ACTION[e.action] || esc(e.action).toUpperCase()}</span></div>`).join("");
   const tail = watching.length ? `<div class="row sub"><span>—</span><span>${esc(watching.join(" · "))}</span><span>WATCHING</span></div>` : "";
   $("g-today").innerHTML = html + tail || '<div class="sub">Nothing caught today.</div>';
@@ -556,7 +556,7 @@ new ResizeObserver(() => { renderWeek(); renderLogDays(); }).observe($("wk-chart
 const SWATCHES = ["#5f8bff", "#33c29a", "#ff7eb6", "#ff6a3d", "#9a7bff", "#2ec5e8", "#7ad151", "#e05cff", "#ff8f6b", "#4fd1c5", "#c7a6ff", "#f2f2f2"];
 const SHAPE_NAME = { focus: "Round", chill: "Puddle", happy: "Star", stress: "Kettle", sleep: "Moon" };
 const EDITABLE = ["name", "colour", "shape", "kana", "note", "wave", "wallpaper", "accent", "dark", "warmth",
-  "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness", "tidy"];
+  "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness", "tidy", "silence"];
 const NULLABLE = new Set(["accent", "theme_family", "icon_theme", "cursor_theme", "text_scale", "animations", "event_sounds", "brightness"]);
 let deskOpts = null;    // list_desktop_options(): installed icon and cursor themes
 // [field, label, help, options as [value, text]]; value "" = keep yours
@@ -568,6 +568,7 @@ const EXTRAS = () => [
   ["animations", "Animations", "Window and menu effects", [[true, "On"], [false, "Off"]]],
   ["event_sounds", "System sounds", "Clicks and alerts", [[true, "On"], [false, "Off"]]],
   ["tidy", "Window tidy", "When the mood starts; windows come back when it ends", [["minimise", "Minimise rest"], ["workspace", "New workspace"]]],
+  ["silence", "Other apps' sound", "Muted while the mood is on; Spotify and calls stay", [[true, "Mute"]]],
   ["brightness", "Screen brightness", deskOpts && !deskOpts.backlight ? "No backlight found on this computer" : "Share of your own brightness", [0.9, 0.8, 0.7, 0.6, 0.5].map((v) => [v, `${Math.round(v * 100)}% of yours`])],
 ];
 let meta = null;        // list_moods(): limits and choices
@@ -608,7 +609,7 @@ function renderExtras() {
   const d = edit.draft;
   if (document.activeElement?.closest?.("#m-extras")) return;   // don't redraw an open select
   $("m-extras").innerHTML = EXTRAS().map(([k, label, help, opts]) => {
-    const cur = k === "tidy" ? (d.tidy && d.tidy !== "off" ? d.tidy : "") : d[k] ?? "";
+    const cur = k === "tidy" ? (d.tidy && d.tidy !== "off" ? d.tidy : "") : k === "silence" ? d.silence || "" : d[k] ?? "";
     const list = opts.some(([v]) => String(v) === String(cur)) || cur === "" ? opts : [...opts, [cur, `${cur} (not installed)`]];
     const off = k === "brightness" && deskOpts && !deskOpts.backlight;
     return `<div class="set${cur === "" ? "" : " on"}"><div><div class="lbl-l">${label}</div><div class="sub">${esc(help)}</div></div>
@@ -729,7 +730,7 @@ $("m-form").addEventListener("input", (e) => {
 $("m-form").addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "m-accent") setDraft("accent", t.value || null);
-  if (t.dataset.extra) { t.blur(); setDraft(t.dataset.extra, t.value === "" ? (t.dataset.extra === "tidy" ? "off" : null) : JSON.parse(t.value)); }
+  if (t.dataset.extra) { t.blur(); setDraft(t.dataset.extra, t.value === "" ? ({ tidy: "off", silence: false }[t.dataset.extra] ?? null) : JSON.parse(t.value)); }
 });
 $("m-form").addEventListener("click", (e) => {
   if (!edit) return;
@@ -793,6 +794,7 @@ function renderSoundTab() {
   const sp = S.spotify || {};
   const connected = !!sp.user;
   setToggle($("s-mute"), S.muted);
+  if (changed("allow", [S.silenceAllow, S.moods])) renderAllow();
   setToggle($("s-local"), S.localMusic); setToggle($("s-ambon"), S.ambientEnabled); setToggle($("s-loop"), S.infiniteLoop); setToggle($("s-beat"), S.beatEnabled);
   const hz = WAVES[S.binauralWave] || 10;
   $("s-hz").textContent = `L 200 HZ · R ${200 + hz} HZ`;
@@ -879,6 +881,19 @@ $("s-local").addEventListener("click", () => api("set_local_music", !S.localMusi
 $("s-ambon").addEventListener("click", () => api("set_ambient_enabled", !S.ambientEnabled));
 $("s-loop").addEventListener("click", () => api("set_infinite_loop", !S.infiniteLoop));
 $("s-beat").addEventListener("click", () => api("set_beat_enabled", !S.beatEnabled));
+function renderAllow() {
+  const quiet = ORDER.filter((n) => MOODS[n].silence);
+  $("s-quiet").textContent = quiet.length ? `${quiet.join(", ").toUpperCase()} ${quiet.length === 1 ? "MUTES" : "MUTE"} OTHER APPS` : "NO MOOD MUTES APPS";
+  $("s-allow").innerHTML = (S.silenceAllow || []).map((n) => `<span class="chip">${esc(n)}<button type="button" class="ib sm" data-unallow="${esc(n)}" aria-label="Remove ${esc(n)}"><svg width="12" height="12"><use href="#i-x"/></svg></button></span>`).join("");
+}
+$("s-allow").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-unallow]"); if (b && (await api("remove_silence_allow", b.dataset.unallow))?.ok) await pull();
+});
+$("s-allow-add").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = $("s-allow-in").value.trim(); if (!v) return;
+  if ((await api("add_silence_allow", v))?.ok) { $("s-allow-in").value = ""; await pull(); }
+});
 
 // ── guard tab ─────────────────────────────────────────────────────────────────
 function renderGuardSettings() {
@@ -904,28 +919,58 @@ document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("clic
   if (b.dataset.step === "scan") api("set_scan_interval", Math.max(1, Math.min(60, S.scanIntervalS + d)));
 }));
 
+// Whose list is on screen: "" is the shared one. Until you pick, it's the one in use now.
+let watchPick = null, watchKind = "app";
+const watchOwner = () => watchPick !== null && (!watchPick || MOODS[watchPick]) ? watchPick : MOODS[mood]?.watch_apps ? mood : "";
 function renderWatch() {
   if (!S) return;
+  const owner = watchOwner(), m = MOODS[owner], shared = !m?.watch_apps;
+  const apps = shared ? S.blockedProcesses || [] : m.watch_apps, sites = shared ? S.blockedSites || [] : m.watch_sites || [];
   const today = history?.today || [];
   const until = S.unlockedUntil || {};
-  $("g-watch").innerHTML = (S.blockedProcesses || []).map((p) => {
-    const evs = today.filter((e) => e.process.toLowerCase() === p.toLowerCase());
+  const editable = !owner || !shared;
+  $("g-watch-n").textContent = `${apps.length} APP${apps.length === 1 ? "" : "S"} · ${sites.length} SITE${sites.length === 1 ? "" : "S"}`;
+  $("g-lists").innerHTML = ["", ...ORDER].map((n) => `<button type="button" class="chip" data-list="${esc(n)}" aria-pressed="${n === owner}">${esc(n || "Shared")}</button>`).join("");
+  const users = ORDER.filter((n) => !MOODS[n].watch_apps);
+  $("g-own").innerHTML = !owner ? `<span>${users.length === ORDER.length ? "Used by every mood" : users.length ? `Used by ${esc(users.join(", "))}` : "No mood uses this list"}</span>`
+    : shared ? `<span>${esc(owner)} uses the shared list</span><button type="button" class="btn ghost sm" data-own="1">Give it its own</button>`
+    : `<span>Only while ${esc(owner)} is on</span><button type="button" class="btn ghost sm" data-own="">Use the shared list</button>`;
+  const row = (p, kind) => {
+    const evs = today.filter((e) => e.process.toLowerCase() === p.toLowerCase() && (e.source || "app") === kind);
     const n = evs.filter((e) => CATCH.has(e.action)).length;
     const lastE = evs[evs.length - 1];
     const u = until[p.toLowerCase()];
     const st = u ? `UNLOCKED TO ${hhmm(u)}` : lastE ? `${ACTION[lastE.action] || lastE.action.toUpperCase()} ${hhmm(lastE.ts)}` : "WATCHING";
     const cls = u ? "" : n ? "hot" : "dim";
-    return `<div class="wrow ${cls}"><span class="lamp${n ? " on" : ""}"></span><span>${esc(p)}</span><span class="cnt">${n}×</span><span class="st-c">${st}</span>
-      <button class="ib sm" data-unwatch="${esc(p)}" aria-label="Stop watching ${esc(p)}"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>`;
-  }).join("") || '<div class="sub">No apps watched. Add one below.</div>';
+    return `<div class="wrow ${cls}"><span class="lamp${n ? " on" : ""}"></span><span>${esc(p)}${kind === "site" ? " <em>site</em>" : ""}</span><span class="cnt">${n}×</span><span class="st-c">${st}</span>
+      ${editable ? `<button class="ib sm" data-unwatch="${esc(p)}" data-kind="${kind}" aria-label="Stop watching ${esc(p)}"><svg width="12" height="12"><use href="#i-x"/></svg></button>` : "<span></span>"}</div>`;
+  };
+  $("g-watch").innerHTML = [...apps.map((p) => row(p, "app")), ...sites.map((p) => row(p, "site"))].join("")
+    || `<div class="sub">Nothing watched${editable ? ". Add an app or a site below" : ""}.</div>`;
+  $("g-add").hidden = $("g-add-note").hidden = !editable;
+  setToggle($("g-kind"), watchKind === "app");
+  $("g-add-in").placeholder = watchKind === "app" ? "e.g. firefox" : "e.g. youtube";
+  $("g-add-in").setAttribute("aria-label", watchKind === "app" ? "App to watch" : "Site to watch");
+  $("g-add-note").textContent = watchKind === "app" ? "The app's process name." : "Caught when it's the open tab of a browser window, by the window's title.";
 }
-$("g-watch").addEventListener("click", (e) => { const b = e.target.closest("[data-unwatch]"); if (b) api("remove_blocked_process", b.dataset.unwatch); });
+$("g-lists").addEventListener("click", (e) => { const b = e.target.closest("[data-list]"); if (b) { watchPick = b.dataset.list; renderWatch(); } });
+$("g-own").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-own]"), owner = watchOwner(); if (!b || !owner) return;
+  watchPick = owner;
+  if ((await api("set_own_watch", owner, !!b.dataset.own))?.ok) await pull();
+});
+$("g-kind").addEventListener("click", () => { watchKind = watchKind === "app" ? "site" : "app"; renderWatch(); $("g-add-in").focus(); });
+$("g-watch").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-unwatch]"); if (!b) return;
+  if ((await api("remove_watch", b.dataset.unwatch, b.dataset.kind, watchOwner()))?.ok) await pull();
+});
 $("g-add").addEventListener("submit", async (e) => {
   e.preventDefault();
   const v = $("g-add-in").value.trim(); if (!v) return;
-  const r = await api("add_blocked_process", v);
-  if (r?.ok !== false) { $("g-add-in").value = ""; toast(`Watching ${v}`); }
+  const r = await api("add_watch", v, watchKind, watchOwner());
+  if (r?.ok) { $("g-add-in").value = ""; toast(`Watching ${r.name}`); await pull(); }
 });
+async function pull() { const s = await api("get_state"); if (s) applyState(s); }
 function renderGuardEvents(evs, unseen) {
   $("g-events-n").textContent = `${evs.length} EVENT${evs.length === 1 ? "" : "S"}`;
   $("g-events").innerHTML = evs.slice(0, 14).map((e) => `<div class="row${unseen && Math.abs(e.ts - unseen.ts) < 1 && CATCH.has(e.action) ? " new" : ""}"><span>${hhmm(e.ts)}</span><span>${esc(e.process)}</span><span>${ACTION[e.action] || esc(e.action).toUpperCase()}</span></div>`).join("") || '<div class="sub">Nothing yet today.</div>';

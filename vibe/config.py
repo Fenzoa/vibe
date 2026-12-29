@@ -73,6 +73,8 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "kill_on_detect",
     "scan_interval_s",
     "blocked_processes",
+    "blocked_sites",
+    "silence_allow",
     "guardian_mode",
     "guardian_enabled",
     "selected_books",

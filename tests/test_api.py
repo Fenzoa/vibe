@@ -16,7 +16,7 @@ class FakeWindow:
 def test_setters_persist():
     api = VibeAPI(AppState())
     api.set_guardian_mode("firm")
-    api.add_blocked_process("  Telegram ")
+    api.add_watch("  Telegram ")
     saved = config.load()
     assert saved["guardian_mode"] == "firm"
     assert "Telegram" in saved["blocked_processes"]
@@ -24,7 +24,8 @@ def test_setters_persist():
 
 def test_no_exe_suffix_added():
     api = VibeAPI(AppState())
-    assert "slack" in api.add_blocked_process("slack")["processes"]
+    assert api.add_watch("slack")["name"] == "slack"
+    assert "slack" in api.get_state()["blockedProcesses"]
 
 
 def test_push_calls_the_function_the_dashboard_defines():
@@ -148,3 +149,57 @@ def test_dashboard_globals_dont_clash_with_pywebview():
     ours = set(re.findall(r"^(?:let|const|class) (\w+)", js, re.M))
     ours |= {n for decl in re.findall(r"^(?:let|const) ([\w ,=]+?);", js, re.M) for n in re.findall(r"(\w+)\s*(?:=|,|$)", decl)}
     assert not ours & theirs, ours & theirs
+
+
+# ── watch lists ──────────────────────────────────────────────────────────────
+
+def test_a_mood_can_have_its_own_watch_list_and_go_back():
+    st = AppState(blocked_processes=["steam"], blocked_sites=["youtube"])
+    api = VibeAPI(st)
+    assert not api.add_watch("slack", "app", "Focus")["ok"]      # still on the shared list
+    assert api.set_own_watch("Focus", True)["ok"]
+    assert st.watch_lists() == (["steam"], ["youtube"])          # starts as a copy
+    assert api.add_watch("https://www.reddit.com/r/linux", "site", "Focus")["name"] == "reddit"
+    assert api.remove_watch("steam", "app", "Focus")["ok"]
+    assert st.watch_lists() == ([], ["youtube", "reddit"])       # empty is not "shared"
+    assert st.blocked_processes == ["steam"] and st.blocked_sites == ["youtube"]
+    st.current_vibe = "Chill"
+    assert st.watch_lists() == (["steam"], ["youtube"])
+
+    again = AppState()
+    again.apply_settings(config.load())
+    again.current_vibe = "Focus"
+    assert again.watch_lists() == ([], ["youtube", "reddit"])
+
+    assert api.set_own_watch("Focus", False)["ok"]
+    st.current_vibe = "Focus"
+    assert st.watch_lists() == (["steam"], ["youtube"])
+
+
+def test_watch_edits_are_checked():
+    api = VibeAPI(AppState())
+    assert not api.add_watch(" ")["ok"]
+    assert not api.add_watch("x", "folder")["ok"]
+    assert not api.add_watch("x", "app", "Party")["ok"]
+    assert not api.set_own_watch("Party", True)["ok"]
+    api.add_watch("YouTube", "site")
+    api.add_watch("youtube.com", "site")
+    assert api.get_state()["blockedSites"] == ["YouTube"]
+
+
+def test_editing_a_mood_keeps_its_watch_list():
+    st = AppState(blocked_sites=["youtube"])
+    api = VibeAPI(st)
+    api.set_own_watch("Focus", True)
+    api.save_mood({"warmth": 4000, "silence": True}, "Focus")
+    m = st.moods.get("Focus")
+    assert m.watch_sites == ["youtube"] and m.silence
+
+
+def test_silence_allow_list_is_saved():
+    api = VibeAPI(AppState())
+    api.add_silence_allow("vlc")
+    api.add_silence_allow("VLC")
+    assert config.load()["silence_allow"] == ["vlc"]
+    api.remove_silence_allow("vlc")
+    assert config.load()["silence_allow"] == []

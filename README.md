@@ -15,7 +15,9 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
   - **Firm:** a 30 second pause before you can unlock.
   - **Oath:** type the passage word for word to unlock.
 
-  Unlocking allows the app for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
+  It also catches **websites**: add `youtube` or `reddit` and the Guardian steps in when that site is the open tab of a browser window. Vibe recognises it by the window's title, which it never stores. Closing shuts that browser window with every tab in it. Each mood can use the shared watch list or have its own.
+
+  Unlocking allows the app or site for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
 - **Session timeline:** one bar per minute, like a barcode. A solid bar is a minute in one window, each window switch slices it thinner, and a gap is a minute away. Every Guardian catch is marked on it, and a star marks 25 unbroken minutes.
 - **Living characters:** the current mood's character reacts to you. It dances to the music (Vibe listens to the speaker output through `parec`, never the microphone, and stores nothing; switch it off in Sound), hides when an app is caught, yawns late at night, and earns a scarf, headphones and a crown for days in a row with 25 minutes or more. The week's history ranks your moods.
 - **Hooks:** your own scripts in `~/.config/vibe/hooks/` run when a mood starts or ends (`focus-enter`, `chill-exit`, `any-enter` …). They get the mood names in environment variables, and their output goes to the log. The folder's README has the details; the Setup tab lists the hooks Vibe found and how each one did last time.
@@ -24,6 +26,7 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
   - **Away:** after 5 minutes without keyboard or mouse (adjustable), or as soon as the screen locks, Vibe pauses, counting from when you left. You resume it yourself. A Pomodoro break doesn't count as away.
   - **Mood rules:** start a mood at a time of day (every day, weekdays or weekends), or when an app has been in front for a few seconds (its one-word name, e.g. `code`; the tab shows the last app in front). A rule never switches back, and rules wait while a Pomodoro runs or Vibe is paused.
   - **Window tidy** per mood: minimise every other window (Vibe's and the one in front stay), or move to an empty workspace (one is added if none is free). The windows come back when the mood ends or Vibe quits; an added workspace is removed, and its windows move to the workspace you came from.
+- **Silence other apps** per mood (Moods, Extras): everything but Spotify, calls, system sounds, screen readers and the apps you allow in Sound is muted while the mood is on, and unmuted after. The sound server remembers a mute even after an app closes; if one closes while muted, Vibe unmutes it the next time it plays while Vibe is running.
 - **Leaves no trace:** your original desktop settings are saved when Vibe starts and put back when it quits, even after a crash.
 
 ## Requirements

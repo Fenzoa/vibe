@@ -9,11 +9,12 @@ import threading
 import time
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from . import config, moods, rules
 from .moods import Mood, MoodError
 from .platform.tint import BraveTint
+from .services.sites import clean_site
 from .state import BINAURAL_WAVES, GUARDIAN_MODES
 
 if TYPE_CHECKING:
@@ -201,6 +202,9 @@ class VibeAPI:
             "killOnDetect": s.kill_on_detect,
             "scanIntervalS": s.scan_interval_s,
             "blockedProcesses": list(s.blocked_processes),
+            "blockedSites": list(s.blocked_sites),
+            "watching": dict(zip(("apps", "sites"), s.watch_lists())),
+            "silenceAllow": list(s.silence_allow),
             "guardianMode": s.guardian_mode,
             "guardianEnabled": s.guardian_enabled,
             "selectedBooks": list(s.selected_books),
@@ -732,22 +736,76 @@ class VibeAPI:
             self._state.scan_interval_s = max(1, int(seconds))
         return self._changed()
 
-    def add_blocked_process(self, name: str) -> dict[str, Any]:
-        name = (name or "").strip()
+    def add_watch(self, name: str, kind: str = "app", mood: str = "") -> dict[str, Any]:
+        """Watch an app or a site: in one mood's own list, or the shared one (mood "")."""
+        if kind not in ("app", "site"):
+            return {"ok": False, "error": f"Unknown kind {kind!r}"}
+        name = clean_site(name) if kind == "site" else str(name or "").strip()[:64]
         if not name:
-            return {"ok": False, "error": "Empty name"}
-        with self._state.lock:
-            if name not in self._state.blocked_processes:
-                self._state.blocked_processes.append(name)
-            procs = list(self._state.blocked_processes)
-        return {**self._changed(), "processes": procs}
+            return {"ok": False, "error": "Name the site, e.g. youtube." if kind == "site" else "Name the app."}
+        return self._edit_watch(kind, mood, lambda names: names if name.lower() in {n.lower() for n in names}
+                                else [*names, name], name)
 
-    def remove_blocked_process(self, name: str) -> dict[str, Any]:
+    def remove_watch(self, name: str, kind: str = "app", mood: str = "") -> dict[str, Any]:
+        if kind not in ("app", "site"):
+            return {"ok": False, "error": f"Unknown kind {kind!r}"}
+        return self._edit_watch(kind, mood, lambda names: [n for n in names if n != name], name)
+
+    def _edit_watch(self, kind: str, mood: str, change: Callable[[list[str]], list[str]],
+                    name: str) -> dict[str, Any]:
+        st = self._state
+        try:
+            with st.lock:
+                if mood:
+                    m = st.moods.get(mood)
+                    if m is None:
+                        return {"ok": False, "error": f"Unknown mood '{mood}'"}
+                    if m.watch_apps is None:
+                        return {"ok": False, "error": f"{mood} uses the shared list."}
+                    key = "watch_sites" if kind == "site" else "watch_apps"
+                    st.moods.update(mood, {key: change(getattr(m, key))})
+                else:
+                    key = "blocked_sites" if kind == "site" else "blocked_processes"
+                    setattr(st, key, change(getattr(st, key)))
+        except MoodError as e:
+            return {"ok": False, "error": str(e)}
+        return {**self._changed(), "name": name}
+
+    def set_own_watch(self, mood: str, own: bool) -> dict[str, Any]:
+        """Give a mood its own watch list (starting as a copy of the shared one),
+        or put it back on the shared list."""
+        st = self._state
+        try:
+            with st.lock:
+                m = st.moods.get(mood)
+                if m is None:
+                    return {"ok": False, "error": f"Unknown mood '{mood}'"}
+                if own and m.watch_apps is None:
+                    st.moods.update(mood, {"watch_apps": list(st.blocked_processes),
+                                           "watch_sites": list(st.blocked_sites)})
+                elif not own:
+                    st.moods.update(mood, {"watch_apps": None, "watch_sites": []})
+        except MoodError as e:
+            return {"ok": False, "error": str(e)}
+        log.info("%s uses %s watch list.", mood, "its own" if own else "the shared")
+        return self._changed()
+
+    # ── silence ──────────────────────────────────────────────────────────────
+
+    def add_silence_allow(self, name: str) -> dict[str, Any]:
+        """An app that keeps its sound in moods that silence other apps."""
+        name = str(name or "").strip()[:64]
+        if not name:
+            return {"ok": False, "error": "Name the app."}
         with self._state.lock:
-            if name in self._state.blocked_processes:
-                self._state.blocked_processes.remove(name)
-            procs = list(self._state.blocked_processes)
-        return {**self._changed(), "processes": procs}
+            if name.lower() not in {n.lower() for n in self._state.silence_allow}:
+                self._state.silence_allow = [*self._state.silence_allow, name]
+        return {**self._changed(), "name": name}
+
+    def remove_silence_allow(self, name: str) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.silence_allow = [n for n in self._state.silence_allow if n != name]
+        return self._changed()
 
     # ── guardian ─────────────────────────────────────────────────────────────
 

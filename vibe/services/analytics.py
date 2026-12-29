@@ -35,7 +35,8 @@ class AnalyticsDB:
                     process TEXT    NOT NULL,
                     vibe    TEXT    NOT NULL,
                     action  TEXT    NOT NULL,
-                    ts      REAL    NOT NULL
+                    ts      REAL    NOT NULL,
+                    source  TEXT    NOT NULL DEFAULT 'app'  -- app | site
                 );
                 CREATE TABLE IF NOT EXISTS activity (
                     minute  INTEGER PRIMARY KEY,  -- unix time of the minute's start
@@ -47,15 +48,19 @@ class AnalyticsDB:
                 CREATE INDEX IF NOT EXISTS idx_intercepts_ts ON intercepts(ts);
                 """
             )
-            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(activity)")}
-            if "switches" not in cols:   # databases from before switches were counted
-                try:
-                    self._conn.execute(
-                        "ALTER TABLE activity ADD COLUMN switches INTEGER NOT NULL DEFAULT -1")
-                except sqlite3.OperationalError as e:
-                    if "duplicate column" not in str(e):   # another connection was first
-                        raise
+            # databases from before switches were counted / sites were watched
+            self._add_column("activity", "switches", "INTEGER NOT NULL DEFAULT -1")
+            self._add_column("intercepts", "source", "TEXT NOT NULL DEFAULT 'app'")
             self._conn.commit()
+
+    def _add_column(self, table: str, column: str, spec: str) -> None:
+        if column in {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}:
+            return
+        try:
+            self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {spec}")
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e):   # another connection was first
+                raise
 
     def close_orphans(self) -> int:
         """End sessions left open by a crash. Their minutes stay as last flushed."""
@@ -91,11 +96,11 @@ class AnalyticsDB:
             )
             self._conn.commit()
 
-    def log_intercept(self, process: str, vibe: str, action: str) -> None:
+    def log_intercept(self, process: str, vibe: str, action: str, source: str = "app") -> None:
         with self._lock:
             self._conn.execute(
-                "INSERT INTO intercepts(process, vibe, action, ts) VALUES(?, ?, ?, ?)",
-                (process, vibe, action, time.time()),
+                "INSERT INTO intercepts(process, vibe, action, ts, source) VALUES(?, ?, ?, ?, ?)",
+                (process, vibe, action, time.time(), source),
             )
             self._conn.commit()
 
@@ -130,10 +135,10 @@ class AnalyticsDB:
     def intercepts_since(self, ts: float) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT process, action, ts, vibe FROM intercepts WHERE ts >= ? ORDER BY ts",
+                "SELECT process, action, ts, vibe, source FROM intercepts WHERE ts >= ? ORDER BY ts",
                 (ts,),
             ).fetchall()
-        return [{"process": p, "action": a, "ts": t, "vibe": v} for p, a, t, v in rows]
+        return [{"process": p, "action": a, "ts": t, "vibe": v, "source": s} for p, a, t, v, s in rows]
 
     def daily_minutes(self, since: float) -> list[dict[str, Any]]:
         """Minutes per local day and mood, for sessions started after `since`."""

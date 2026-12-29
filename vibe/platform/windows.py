@@ -56,6 +56,9 @@ class Windows:
     def activate(self, xid: int) -> None:
         """Raise and focus a window, un-minimising it."""
 
+    def close(self, xid: int) -> None:
+        """Ask a window to close, as its close button does."""
+
     def move(self, xid: int, workspace: int) -> None: ...
 
     def workspace_count(self) -> int:
@@ -101,6 +104,10 @@ class FakeWindows(Windows):
         self._rec("activate", xid)
         self._set(xid, minimised=False)
         self.active_xid = xid
+
+    def close(self, xid: int) -> None:
+        self._rec("close", xid)
+        self.wins = [w for w in self.wins if w.xid != xid]
 
     def move(self, xid: int, workspace: int) -> None:
         self._rec("move", xid, workspace)
@@ -207,6 +214,13 @@ class WnckWindows(Windows):  # pragma: no cover - needs a live X session
             w = self._find(s, xid)
             if w is not None:
                 w.activate(self._time())
+        self._call(do)
+
+    def close(self, xid: int) -> None:
+        def do(s: Any) -> None:
+            w = self._find(s, xid)
+            if w is not None:
+                w.close(self._time())
         self._call(do)
 
     def move(self, xid: int, workspace: int) -> None:
