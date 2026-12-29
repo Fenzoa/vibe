@@ -4,6 +4,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -39,12 +40,21 @@ class AnalyticsDB:
                 CREATE TABLE IF NOT EXISTS activity (
                     minute  INTEGER PRIMARY KEY,  -- unix time of the minute's start
                     vibe    TEXT    NOT NULL,
-                    active  INTEGER NOT NULL      -- seconds with input; -1 = unknown
+                    active  INTEGER NOT NULL,     -- seconds with input; -1 = unknown
+                    switches INTEGER NOT NULL DEFAULT -1  -- window changes; -1 = unknown
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_started ON vibe_sessions(started);
                 CREATE INDEX IF NOT EXISTS idx_intercepts_ts ON intercepts(ts);
                 """
             )
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(activity)")}
+            if "switches" not in cols:   # databases from before switches were counted
+                try:
+                    self._conn.execute(
+                        "ALTER TABLE activity ADD COLUMN switches INTEGER NOT NULL DEFAULT -1")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e):   # another connection was first
+                        raise
             self._conn.commit()
 
     def close_orphans(self) -> int:
@@ -101,21 +111,21 @@ class AnalyticsDB:
 
     # ── activity + history for the dashboard ────────────────────────────────
 
-    def record_activity(self, minute: int, vibe: str, active_s: int) -> None:
+    def record_activity(self, minute: int, vibe: str, active_s: int, switches: int = -1) -> None:
         with self._lock:
             self._conn.execute(
-                "INSERT OR REPLACE INTO activity(minute, vibe, active) VALUES(?, ?, ?)",
-                (int(minute), vibe, int(active_s)),
+                "INSERT OR REPLACE INTO activity(minute, vibe, active, switches) VALUES(?, ?, ?, ?)",
+                (int(minute), vibe, int(active_s), int(switches)),
             )
             self._conn.commit()
 
-    def activity_since(self, ts: float) -> list[tuple[int, str, int]]:
+    def activity_since(self, ts: float) -> list[tuple[int, str, int, int]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT minute, vibe, active FROM activity WHERE minute >= ? ORDER BY minute",
+                "SELECT minute, vibe, active, switches FROM activity WHERE minute >= ? ORDER BY minute",
                 (int(ts),),
             ).fetchall()
-        return [(int(m), str(v), int(a)) for m, v, a in rows]
+        return [(int(m), str(v), int(a), int(n)) for m, v, a, n in rows]
 
     def intercepts_since(self, ts: float) -> list[dict[str, Any]]:
         with self._lock:
@@ -134,6 +144,22 @@ class AnalyticsDB:
                 (since,),
             ).fetchall()
         return [{"date": d, "vibe": v, "minutes": round(m or 0, 1)} for d, v, m in rows]
+
+    def day_streak(self, today: date, goal_min: float = 25) -> int:
+        """Days in a row with at least `goal_min` minutes. Today counts once it
+        gets there; until then the run up to yesterday stands."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT date(started, 'unixepoch', 'localtime') AS d FROM vibe_sessions "
+                "GROUP BY d HAVING SUM(minutes) >= ?", (goal_min,),
+            ).fetchall()
+        good = {r[0] for r in rows}
+        day = today if today.isoformat() in good else today - timedelta(days=1)
+        n = 0
+        while day.isoformat() in good:
+            n += 1
+            day -= timedelta(days=1)
+        return n
 
     def action_counts(self, since: float) -> dict[str, int]:
         with self._lock:

@@ -36,6 +36,23 @@ def setup_logging(debug: bool) -> None:
     )
 
 
+def name_the_app() -> None:
+    """Call the windows "vibe". The panel matches a window to the menu entry
+    (and its icon) by this name; without it GTK uses the script's, __main__.py.
+    Must run before anything starts GTK."""
+    try:
+        import gi
+
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk, GLib
+    except (ImportError, ValueError) as e:
+        log.warning("Window name not set (%s).", e)
+        return
+    GLib.set_prgname("vibe")
+    GLib.set_application_name("Vibe")
+    Gdk.set_program_class("vibe")
+
+
 def acquire_single_instance_lock() -> Optional[Any]:
     """Return an open lock file, or None if another Vibe is already running."""
     fh = open(config.LOCK_FILE, "w")
@@ -175,6 +192,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         return
 
     try:
+        name_the_app()
         import webview
     except ImportError:
         log.error("pywebview is not installed. Run: pip install -r requirements.txt")
@@ -208,6 +226,11 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     flow = FlowModule(state, desktop, windows=get_windows(desktop.name), ready=UI_READY)
     SERVICES["Flow"] = lambda st, _desk: flow.run()
+
+    from .services.beat import BeatModule
+
+    beat = BeatModule(state)
+    SERVICES["Beat"] = lambda st, _desk: beat.run()
 
     threads: dict[str, threading.Thread] = {}
     for name in SERVICES:
@@ -281,6 +304,7 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     def on_ui_ready() -> None:
         UI_READY.set()
+        beat.on_beat = api._beat
         api._start_push_loop()
         if state.tray_enabled:
             api._start_tray()

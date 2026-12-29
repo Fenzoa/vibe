@@ -15,9 +15,9 @@ Branch `linux-port`; push as gh account **Fenzoa** (`fenilb25` gets 403).
 - Config: `~/.config/vibe/config.json`, hook scripts in `~/.config/vibe/hooks/`
 - `VIBE_HOME=/some/dir` moves Vibe's own folders for trial runs. **Never** override `XDG_CONFIG_HOME`: dconf would write defaults to the real desktop.
 - `vibe/app.py` entry and CLI · `vibe/api.py` JS bridge · `vibe/state.py` · `vibe/moods.py`
-- `vibe/services/`: theme, audio, blocker, guardian, activity, analytics, hooks, bus (D-Bus), shortcuts, tray, notify, spotify/ (mpris, webapi)
+- `vibe/services/`: theme, audio, beat (speaker output → dancing), blocker, guardian, activity, analytics, hooks, bus (D-Bus), shortcuts, tray, notify, spotify/ (mpris, webapi)
 - `vibe/platform/`: `cinnamon.py` (gsettings/D-Bus), `dryrun.py`, `restore.py` (snapshot + restore)
-- `vibe/ui/`: index.html, vibe.css, vibe.js, guardian.html
+- `vibe/ui/`: index.html, vibe.css, vibe.js, faces.js + emotion.js + emotion.css (living characters), guardian.html
 - Plans: `REWORK_PLAN.md` (§7 Phase 7 = status table); the design system is in `DESIGN.md`
 
 ## Rules

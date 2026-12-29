@@ -59,6 +59,7 @@ class AppState:
     pomo_round: int = 0               # rounds started since Start
     pomo_left_s: float = 0.0
     pomo_work_mood: str = ""
+    window_switches: int = -1         # front-window changes since start; -1 = not known yet
     front_app: str = ""               # last app in front that isn't Vibe
     last_rule: str = ""               # what the last rule did, for the Flow tab
 
@@ -76,6 +77,9 @@ class AppState:
     ambient_volume: float = 0.40
     binaural_wave: str = "alpha"
     infinite_loop: bool = True
+    beat_enabled: bool = True         # the mascot dances to what the speakers play
+    session_tab: bool = False         # runtime: the Session tab is showing ...
+    window_shown: bool = True         # ... in a window that isn't hidden
     current_track: Optional[str] = None
     skip_requested: bool = False
 

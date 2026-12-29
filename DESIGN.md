@@ -215,18 +215,21 @@ Everything is flat. There are no shadows, blurs or glows anywhere. Depth comes f
 - **Toggle (`.tg`):** two labelled cells in a white frame, with the chosen cell inverted. It uses `aria-pressed`. It always shows both states, such as ON/OFF or DARK/LIGHT.
 - **Segmented (`.seg`):** the binaural wave picker. Each segment draws its own sine wave, and the selected one scrolls.
 - **Stepper (`.step`):** −/+ around a mono value with its unit (`15 min`, `3 s`).
-- **Barcode range (`input.bc`):** a native range input whose track is barcode bars, filled up to the value (`--v`), with a 5×22px white thumb.
+- **Barcode range (`input.bc`):** a native range input whose track is the Code 128 barcode of its own value ("40%"), printed again and again along the strip, white up to the value and grey after it. The value is also printed in black on the white 46×18px handle.
 - **Warmth range (`input.kel`):** a framed range with tick marks and a tall white thumb.
 - **Buttons:** primary is white with black text (hover: mood pale). Ghost is black with a white frame. Danger is Alarm Orange.
 - **Icon button (`.ib`):** a 36×30 square holding an SVG from the sprite (`#i-prev`, `#i-play`, `#i-pause`, `#i-next`, `#i-plus`, `#i-x`).
 - **Catalogue card (`.c`):** rank "No.n" and minutes this week, the mascot, a name plate with kana and wave letter, and a note. The current card is mood pale with the NOW badge. The grid has one column per mood (`--n`, up to 8). From six moods on (`body.many`) the note and the NOW badge are dropped and minutes shorten to `870m`; the pale card alone marks the current mood.
 - **Mascot shapes:** five drawings, `#m-focus` (round, glasses), `#m-chill` (puddle), `#m-happy` (star), `#m-stress` (kettle) and `#m-sleep` (moon), each with its own idle loop (`.mz-<shape>`). A mood names its shape; two moods may share one.
+- **Living characters (`faces.js`, `emotion.js`, `emotion.css`):** from 60px up a mascot is drawn by `faceSvg()`, with moods of its own (calm, joy, startled, dizzy, yawn…). It watches the pointer and can be petted, thrown, or held to breathe together. Each shape moves its own way; no shared up-and-down bob. The `<symbol>`s stay for small sizes and the panel icon.
+- **Earned items:** days in a row with 25 minutes or more: scarf at 2, headphones at 4, crown at 7. Always white with ink stripes, because yellow belongs to the Guardian.
+- **Motion budget:** weather and wave run at 30 frames a second, weather only while Session shows. A card breathes as one picture, never with moving parts inside its SVG.
 - **Mood editor (Moods tab):** a list of `.mrow` rows (No., mascot, name, NOW tag) beside a two-pane form and an action bar (`.mact`). The form opens with a **specimen card** (`.spec`): the mood being edited, in its own colours, laid out like its catalogue card. This is the one place a mood other than the current one shows colour, because it is a preview. Below it: labelled fields (`.fld`), the shape picker (`.shp`, a segmented row of mascots), colour swatches (`.sw`, 26px squares, the chosen one ringed white), wallpaper thumbnails (`.mwp`, dithered until chosen, like the Desk cards) and the same toggle, select, warmth range and wave segments used elsewhere. An **Extras** block lists optional desktop settings as `.set` rows with a select whose first option is "Keep yours"; a set row gets a small white dot after its label, and unset selects are grey. Unsaved edits lock the list (rows go to 35% opacity) rather than asking in a dialog. Delete asks for a second click within 3 s.
 - **Rows:** `.row` (time / app / action), `.wrow` (watch list with lamp, count, state, remove), `.drow` (setting / before / now; `.drow.hk` is the hook list: file / runs when / last run, with problems in white and everything else grey), `.prow` (mood / playlist / source), `.ll` (log line). New or warning rows fill with yellow; errors with orange.
 - **Paused timer:** while paused the timer and mini timers turn to a black box with a grey 1px outline and grey figures, and hold; the PAUSE key reads RESUME and is filled white.
 - **Shortcut key list (`.keylist`):** under the Shortcuts row, four columns of `1 Focus`: the key in white, its action grey (all grey while shortcuts are off). The prefix is the select's value, not repeated. Clashes follow as full-width white lines: "Also runs streamdeck stop: 1 2 3 0 V".
 - **Mini band (`[data-mini]`):** mascot, mood name and wave, a mini timeline, catches and the timer. It repeats at the top of every tab except Session.
-- **Session field:** one white bar per minute, its width set by time at the keyboard. Catches are white markers with "HH:MM APP" labels, and the newest unseen catch is yellow and blinking. Under the bars runs a line in each minute's mood colour. The live mascot rides the binaural wave into the future.
+- **Session field:** one full-height white bar per minute, sliced by window switches: solid for none, two lines for 1–2, three for 3–5, four thin ones for 6 or more. A minute away is a gap with a grey foot. Hovering a bar says what it holds; a star marks every 25 unbroken minutes (no gap, no catch, under 6 switches). Catches are white markers with "HH:MM APP" labels, and the newest unseen catch is yellow and blinking. Under the bars runs a line in each minute's mood colour. The live mascot rides the binaural wave into the future.
 - **Guardian ticket:** a full-width yellow band with the app name in the ticket face, the facts in mono, and a barcode made from a hash of the app name.
 - **Pinned action row (`.tr.pin`):** Setup's Quit row sticks to the bottom of its pane, with a hairline above, so it stays in view when the hook list makes the pane scroll.
 - **Flow tab:** three panes. Pomodoro: a countdown box like the session timer (white while working, mood pale on a break, black with a grey outline when off or paused), one 10px square per round (done white, current in the mood colour), Start/Stop and Skip, then steppers and the break-mood select. Away: a toggle and a stepper, then **Window tidy** as `.trow` rows (mascot, name, select). Mood rules: the add form (`.radd`: AT/APP chips, time + days or app name, mood select, add button) and `.rrow` rows (when in mono caps, mood in the display face, remove).
@@ -236,7 +239,11 @@ Everything is flat. There are no shadows, blurs or glows anywhere. Depth comes f
 
 | Motion | Meaning |
 |---|---|
-| Wave scroll + mascot ride | the binaural tone; its speed is the beat frequency |
+| Wave scroll | the binaural tone; its speed is the beat frequency |
+| Mascot dance steps | the real beat of the music, heard on the speaker output |
+| Hiding behind the bars | the Guardian caught an app |
+| Yawn | it is between 23:00 and 05:00 |
+| Old mood waving | the mood change |
 | Scan line sweep | the session field being read |
 | Mascot idle (nod, melt, hop, shake, drift) | the character's temperament |
 | NOW badge pop | which mood is current |

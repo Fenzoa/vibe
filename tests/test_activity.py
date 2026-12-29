@@ -24,7 +24,7 @@ def test_each_minute_records_seconds_at_the_keyboard(tmp_path):
     for _ in range(4):        # 4 samples in minute 6000: 2 active
         mod.sample(); clock.t += 15
     mod.sample()              # first sample of the next minute flushes the last
-    assert db.activity_since(0) == [(6000, "Focus", 30)]
+    assert db.activity_since(0) == [(6000, "Focus", 30, -1)]
 
 
 def test_unknown_activity_without_an_idle_monitor(tmp_path):
@@ -33,6 +33,24 @@ def test_unknown_activity_without_an_idle_monitor(tmp_path):
     mod = ActivityModule(AppState(), db=db, idle_reader=None, clock=clock)
     mod.sample(); mod.flush()
     assert db.activity_since(0)[0][2] == -1
+
+
+def test_each_minute_counts_its_window_switches(tmp_path):
+    db = AnalyticsDB(tmp_path / "a.db")
+    state, clock = AppState(current_vibe="Focus"), Clock(6000.0)
+    state.window_switches = 5
+    mod = ActivityModule(state, db=db, idle_reader=lambda: 0, clock=clock)
+    mod.sample(); clock.t += 30
+    state.window_switches = 7                 # 2 in the first minute
+    mod.sample(); clock.t += 30
+    state.window_switches = 8                 # 1 just before the second starts
+    mod.sample(); clock.t += 30
+    state.paused = True
+    state.window_switches = 20                # not counted: Vibe is paused
+    mod.sample(); clock.t += 300
+    state.paused = False
+    mod.sample(); mod.flush()
+    assert [(m, n) for m, _v, _a, n in db.activity_since(0)] == [(6000, 2), (6060, 1), (6360, 0)]
 
 
 def test_timeline_and_history():

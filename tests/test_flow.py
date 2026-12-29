@@ -352,3 +352,15 @@ def test_poke_wakes_wait_change():
     t = time.monotonic()
     assert st.wait_change(5) is False
     assert time.monotonic() - t < 1
+
+
+def test_window_switches_are_counted_without_vibes_own_window():
+    w = FakeWindows([win(1), win(2, app="firefox"), win(3, pid=OWN)], active=1)
+    state, flow, clock = make(w)
+    assert state.window_switches == -1
+    run_for(flow, clock, 4)
+    assert state.window_switches == 0
+    for xid in (2, 3, 2, 1):               # a look at Vibe in between isn't a switch
+        w.active_xid = xid
+        run_for(flow, clock, 4)
+    assert state.window_switches == 2

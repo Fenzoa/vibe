@@ -428,6 +428,8 @@ class FlowModule:
         if win is None or win.pid == self.own_pid:
             return       # Vibe's own window (or none) doesn't count as switching apps
         if self.front is None or win.xid != self.front.xid:
+            with self.state.lock:       # -1 until the first window is seen
+                self.state.window_switches += 1
             same_app = self.front is not None and self.front.app == win.app
             self.front, self.front_since = win, now
             if not same_app:

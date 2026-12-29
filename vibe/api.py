@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -190,6 +191,7 @@ class VibeAPI:
             "infiniteLoop": s.infinite_loop,
             "localMusic": s.local_music,
             "ambientEnabled": s.ambient_enabled,
+            "beatEnabled": s.beat_enabled,
             "dndEnabled": s.dnd_enabled,
             "hidePanel": s.hide_panel,
             "killOnDetect": s.kill_on_detect,
@@ -238,7 +240,7 @@ class VibeAPI:
             self._state.mood_source = str(source)
         log.info("API vibe -> %s (%s)", vibe, source)
         if source == "outside":
-            self._notice("mood", vibe, self._state.moods.get(vibe).note or "Mood changed")
+            self._notice("mood", vibe, "Mood changed")
         return {**self._changed(), "vibe": vibe}
 
     # ── mood editor ──────────────────────────────────────────────────────────
@@ -505,6 +507,14 @@ class VibeAPI:
             except Exception:
                 log.exception("Notification failed.")
 
+    def _beat(self, strength: float) -> None:
+        """From the beat service: let the mascot dance."""
+        if self._window is not None:
+            try:
+                self._window.evaluate_js(f"window.vibeBeat && window.vibeBeat({strength:.2f})")
+            except Exception as e:
+                log.debug("Beat push failed: %s", e)
+
     def _show_window(self) -> None:
         w = self._window
         if w is None:
@@ -512,7 +522,7 @@ class VibeAPI:
         try:
             w.show()
             w.restore()
-            self._hidden = False
+            self._hidden, self._state.window_shown = False, True
         except Exception:
             log.exception("Showing the window failed.")
 
@@ -520,7 +530,7 @@ class VibeAPI:
         if self._window is not None:
             try:
                 self._window.hide()
-                self._hidden = True
+                self._hidden, self._state.window_shown = True, False
             except Exception:
                 log.exception("Hiding the window failed.")
 
@@ -639,6 +649,16 @@ class VibeAPI:
         with self._state.lock:
             self._state.ambient_enabled = bool(enabled)
         return self._changed()
+
+    def set_beat_enabled(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.beat_enabled = bool(enabled)
+        return self._changed()
+
+    def set_session_tab(self, showing: bool) -> dict[str, Any]:
+        """The dashboard says whether its Session tab can be seen."""
+        self._state.session_tab = bool(showing)
+        return {"ok": True}
 
     def set_spotify_enabled(self, enabled: bool) -> dict[str, Any]:
         with self._state.lock:
@@ -800,7 +820,7 @@ class VibeAPI:
         except Exception as e:
             return {"ok": False, "error": str(e), "minutes": [], "events": []}
         return {"ok": True, "start": start, "now": time.time(),
-                "minutes": [{"t": t, "vibe": v, "active": a} for t, v, a in minutes],
+                "minutes": [{"t": t, "vibe": v, "active": a, "switches": n} for t, v, a, n in minutes],
                 "events": events}
 
     def get_history(self, days: int = 7) -> dict[str, Any]:
@@ -813,11 +833,12 @@ class VibeAPI:
             try:
                 daily = db.daily_minutes(since)
                 counts = db.action_counts(since)
+                streak = db.day_streak(date(lt.tm_year, lt.tm_mon, lt.tm_mday))
                 today = db.intercepts_since(midnight)
             finally:
                 db.close()
         except Exception as e:
-            return {"ok": False, "error": str(e), "days": [], "ranking": [], "counts": {}, "today": []}
+            return {"ok": False, "error": str(e), "days": [], "ranking": [], "counts": {}, "today": [], "streak": 0}
         by_day: dict[str, dict[str, float]] = {}
         # deleted moods keep their history in the database but leave the charts
         totals: dict[str, float] = {name: 0.0 for name in self._state.moods.names()}
@@ -834,7 +855,8 @@ class VibeAPI:
                              "moods": by_day.get(key, {})})
         ranking = sorted(({"vibe": k, "minutes": round(v)} for k, v in totals.items()),
                          key=lambda r: -r["minutes"])
-        return {"ok": True, "days": out_days, "ranking": ranking, "counts": counts, "today": today}
+        return {"ok": True, "days": out_days, "ranking": ranking, "counts": counts, "today": today,
+                "streak": streak}
 
     def get_bookshelf(self) -> dict[str, Any]:
         """Verified books with author and passage count."""

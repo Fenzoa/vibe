@@ -1,7 +1,8 @@
 """Records, minute by minute, how much of each minute you were at the keyboard.
 
-The dashboard's timeline draws one bar per minute from this: a wide bar is a
-busy minute, a gap is a minute away. Idle time comes from Cinnamon's idle
+The dashboard's timeline draws one bar per minute from this: window switches
+slice the bar into thinner lines, a gap is a minute away. The switches are
+counted by the Flow service (AppState.window_switches). Idle time comes from Cinnamon's idle
 monitor over D-Bus (milliseconds since the last input). Without it, minutes
 are stored as -1 (unknown) and drawn as plain session bars.
 """
@@ -68,6 +69,8 @@ class ActivityModule:
         self.samples = 0
         self.active = 0
         self.vibe = ""
+        self.switch_base = -1      # AppState.window_switches when the minute began
+        self.switch_seen = -1      # ... and at the latest sample
 
     def _vibe(self) -> str:
         v = self.state.current_vibe
@@ -77,11 +80,19 @@ class ActivityModule:
         if getattr(self.state, "paused", False):
             return  # paused minutes leave a gap in the timeline
         now = self.clock()
+        switches = self.state.window_switches
         minute = int(now // 60 * 60)
         if self.minute is not None and minute != self.minute:
             self.flush()
         if self.minute != minute:
+            # a switch between the last sample and the minute's start belongs to
+            # this minute; after a pause or suspend, start from now
+            follows = self.minute is not None and minute - self.minute == 60
+            self.switch_base = self.switch_seen if follows and self.switch_seen >= 0 else switches
             self.minute, self.samples, self.active = minute, 0, 0
+        elif self.switch_base < 0:
+            self.switch_base = switches
+        self.switch_seen = switches
         self.vibe = self._vibe()
         self.samples += 1
         if self.read_idle is not None:
@@ -96,7 +107,9 @@ class ActivityModule:
             active_s = -1
         else:
             active_s = round(60 * self.active / self.samples)
-        self.db.record_activity(self.minute, self.vibe, active_s)
+        known = self.switch_base >= 0 and self.switch_seen >= 0
+        self.db.record_activity(self.minute, self.vibe, active_s,
+                                self.switch_seen - self.switch_base if known else -1)
 
     def run(self) -> None:
         log.info("Activity recorder started.")

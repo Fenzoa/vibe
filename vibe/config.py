@@ -83,6 +83,7 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "spotify_device",
     "local_music",
     "ambient_enabled",
+    "beat_enabled",
     "shortcuts_enabled",
     "shortcuts_prefix",
     "tray_enabled",

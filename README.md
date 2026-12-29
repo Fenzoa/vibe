@@ -15,7 +15,8 @@ Vibe helps you control distractions and stretch your attention span. Pick a mood
   - **Oath:** type the passage word for word to unlock.
 
   Unlocking allows the app for a set number of minutes. Every passage is checked word for word against its Project Gutenberg text.
-- **Session timeline:** one bar per minute showing how much of that minute you were at the keyboard, with every Guardian catch marked on it. The week's history ranks your moods.
+- **Session timeline:** one bar per minute, like a barcode. A solid bar is a minute in one window, each window switch slices it thinner, and a gap is a minute away. Every Guardian catch is marked on it, and a star marks 25 unbroken minutes.
+- **Living characters:** the current mood's character reacts to you. It dances to the music (Vibe listens to the speaker output through `parec`, never the microphone, and stores nothing; switch it off in Sound), hides when an app is caught, yawns late at night, and earns a scarf, headphones and a crown for days in a row with 25 minutes or more. The week's history ranks your moods.
 - **Hooks:** your own scripts in `~/.config/vibe/hooks/` run when a mood starts or ends (`focus-enter`, `chill-exit`, `any-enter` …). They get the mood names in environment variables, and their output goes to the log. The folder's README has the details; the Setup tab lists the hooks Vibe found and how each one did last time.
 - **Flow tab:**
   - **Pomodoro:** work runs in the mood you're in; each break switches to a break mood (Chill unless you pick another) while the Guardian rests, then brings your mood back. 25/5 minutes with a 15 minute break every 4 rounds, all adjustable. The clock stops while Vibe is paused, and the panel label counts down.

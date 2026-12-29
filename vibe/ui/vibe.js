@@ -27,7 +27,6 @@ const MODES = [
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = (n) => String(Math.floor(n)).padStart(2, "0");
-const pad3 = (n) => String(Math.round(n)).padStart(3, "0");
 const hhmm = (ts) => { const d = new Date(ts * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const clock = (s) => `${pad(s / 3600)}:${pad((s / 60) % 60)}:${pad(s % 60)}`;
 const mmss = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
@@ -37,7 +36,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shapeOf = (mood) => MOODS[mood]?.shape || "focus";
 function mascotSvg(shape, size, look, extra = "") {
   const style = look ? `--mf:${look.c};--me:${look.ink};--mg:#fff` : "--mf:url(#dot);--me:#fff;--mg:#000";
-  return `<svg width="${size}" height="${size}" viewBox="0 0 130 130" class="mz mz-${shape}${look ? " live" : ""}" style="${style}" ${extra} aria-hidden="true"><use href="#m-${shape}"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 130 130" class="mz mz-${shape}${look ? " live" : ""}" style="${style}" ${extra} aria-hidden="true">${size >= 60 ? faceSvg(shape) : `<use href="#m-${shape}"/>`}</svg>`;
 }
 function mascot(mood, size, live, extra = "") {
   return mascotSvg(shapeOf(mood), size, live && MOODS[mood] ? MOODS[mood] : null, extra);
@@ -75,6 +74,7 @@ let playlists = null;        // spotify_playlists()
 let devices = null;          // spotify_devices()
 let backend = null;
 let elapsed = 0;
+let feel = null;             // emotion.js: how the character reacts
 const store = {  // WebKit can refuse storage for file:// pages
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* remembered for this run only */ } },
@@ -92,7 +92,7 @@ window.vibeStateUpdate = (s) => { if (s) applyState(s); };
 window.addEventListener("pywebviewready", async () => {
   const s = await api("get_state");
   if (s) applyState(s);
-  refreshData();
+  refreshData(); reportTab();
   setInterval(() => { if (!document.hidden) refreshData(); }, 20000);
 });
 
@@ -100,11 +100,13 @@ async function refreshData() {
   const [tl, hi] = await Promise.all([api("get_timeline"), api("get_history")]);
   if (tl?.ok) timeline = tl;
   if (hi?.ok) history = hi;
+  if (timeline) markRuns(timeline.minutes);
   drawAllTimelines(); renderCatalogue(); renderGuardToday(); renderWeek(); renderWatch(); renderLogDays();
+  if (S) feel?.data(timeline?.minutes || []);
 }
 
 function applyState(s) {
-  const firstRun = S === null;
+  const firstRun = S === null, before = S;
   const prevMood = S?.currentVibe, prevCount = S?.interceptCount;
   const moodsChanged = changed("moods", s.moods);
   if (moodsChanged) setMoods(s.moods);
@@ -121,6 +123,7 @@ function applyState(s) {
   if (changed("books", [s.selectedBooks])) renderShelf();
   if (changed("tlmood", [mood, s.binauralWave, s.moods])) drawAllTimelines();
   if (moodsChanged && !firstRun) { renderWeek(); renderLogDays(); }
+  feel?.state(before, s);
 }
 
 function setMoodColours() {
@@ -163,7 +166,7 @@ function placeTabMark(instant = false) {
 function showTab(name) {
   if (name === currentTab && $(`t-${name}`).classList.contains("on")) return;
   const back = tabOrder.indexOf(name) < tabOrder.indexOf(currentTab);
-  currentTab = name;
+  currentTab = name; reportTab();
   tabBar.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false"));
   placeTabMark();
   document.querySelectorAll(".tab").forEach((t) => {
@@ -174,6 +177,8 @@ function showTab(name) {
   // let the slide start on this frame; load and draw on the next
   requestAnimationFrame(() => setTimeout(() => { if (currentTab === name) tabWork(name); }));
 }
+// Python listens for the beat only while the character can be seen
+function reportTab() { api("set_session_tab", currentTab === "session" && !document.hidden); }
 function tabWork(name) {
   if (name === "guard") markCatchesSeen();
   if (name === "sound" || name === "setup") loadSpotifyLists();
@@ -197,6 +202,28 @@ function markCatchesSeen() {
   drawAllTimelines(); renderGuardToday();
 }
 
+// What a minute's bar shows: how often you changed windows in it.
+const SCATTERED = 6;        // this many switches in a minute ends an unbroken run
+const isAway = (m) => m.active >= 0 && m.active < 6;
+function slices(n) { return n < 0 ? 1 : n === 0 ? 1 : n <= 2 ? 2 : n < SCATTERED ? 3 : 4; }
+function inkOf(n) { return n < 0 ? .6 : n === 0 ? .88 : n <= 2 ? .66 : n < SCATTERED ? .5 : .34; }
+// m.run = minutes in a row you stayed with it: no gap, no catch, not scattered
+function markRuns(mins) {
+  const hit = catches().map((e) => e.ts); let run = 0, prev = null;
+  for (const m of mins) {
+    if (prev && m.t - prev.t > 90) run = 0;
+    m.caught = hit.some((h) => h >= m.t && h < m.t + 60);
+    run = isAway(m) || m.caught || m.switches >= SCATTERED ? 0 : run + 1;
+    m.run = run; prev = m;
+  }
+}
+function sayMinute(m) {
+  if (isAway(m)) return "away";
+  const n = m.switches;
+  const what = n < 0 ? "" : n === 0 ? "one window" : `${n} window switch${n === 1 ? "" : "es"}`;
+  return [what, m.caught ? "app caught" : m.run ? `${m.run} min unbroken` : ""].filter(Boolean).join(" · ");
+}
+
 function el(tag, attrs, parent) {
   const n = document.createElementNS(NS, tag);
   for (const k in attrs) n.setAttribute(k, attrs[k]);
@@ -213,7 +240,6 @@ function drawTimeline(svg, opt) {
   const W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !H || !S) return null;
   svg.innerHTML = "";
-  if (!opt.mini) riderWave = null;
   const now = Date.now() / 1000;
   const start = timeline?.start ?? S.sessionStart ?? now;
   const span = Math.min(210 * 60, Math.max(60 * 60, (now - start) / 0.82));
@@ -224,14 +250,22 @@ function drawTimeline(svg, opt) {
   const top = opt.top, bot = H - opt.bottom;
   const mins = timeline?.minutes || [];
 
-  // one bar per minute: width is how much of that minute you were at the keyboard
+  // One full-height bar per minute. Window switches slice it into thinner lines
+  // (solid = you stayed in one window), a minute away leaves a gap.
+  const M0 = "M0-9l2.6 6 6.4.6-4.8 4.3 1.4 6.4L0 4.9-5.6 8.3l1.4-6.4L-9-2.4l6.4-.6z";
   for (const m of mins) {
     if (m.t + 60 < t0) continue;
-    const x = X(m.t);
-    if (m.active === -1) { el("rect", { x, y: top, width: 1, height: bot - top, fill: "#fff" }, svg); }
-    else if (m.active >= 6) {
-      const w = Math.max(1, Math.round(pxm * 0.9 * (m.active / 60)));
-      el("rect", { x, y: top, width: w, height: bot - top, fill: "#fff" }, svg);
+    const x = X(m.t), off = isAway(m);
+    const g = el("g", { class: off ? "mb off" : "mb" }, svg);
+    if (off) el("rect", { x, y: bot - 3, width: Math.max(1, pxm * .88), height: 3, fill: "#6a6a6a" }, g);
+    else {
+      const n = Math.max(1, Math.min(slices(m.switches), Math.floor(pxm / 2.4)));   // no room: one thinner line
+      const w = Math.max(.8, (pxm * inkOf(m.switches)) / n), gap = n > 1 ? (pxm * .88 - w * n) / (n - 1) : 0;
+      for (let i = 0; i < n; i++) el("rect", { x: (x + i * (w + gap)).toFixed(2), y: top, width: w.toFixed(2), height: bot - top, fill: "#fff" }, g);
+    }
+    if (!opt.mini) {
+      g.dataset.t = m.t; g.dataset.x = x + pxm * .44; g.dataset.say = sayMinute(m);
+      if (m.run && m.run % 25 === 0) el("path", { d: M0, transform: `translate(${x + pxm * .44} ${top - 11}) scale(.85)`, fill: MOODS[mood].c }, svg);
     }
     el("rect", { x, y: bot + 6, width: Math.max(1, pxm), height: 3, fill: MOODS[m.vibe]?.c || "#666" }, svg);
   }
@@ -252,7 +286,6 @@ function drawTimeline(svg, opt) {
     const g = el("g", { "clip-path": `url(#${clipId})` }, svg);
     const run = el("g", { "data-period": period }, g);
     const mid = (top + bot) / 2, amp = Math.min(34, (bot - top) * 0.32);
-    if (!opt.mini) riderWave = { period, amp };
     el("path", { d: sinePath(fx0, fx1, mid, amp, period), stroke: MOODS[mood].c, "stroke-width": opt.mini ? 1.5 : 2, fill: "none" }, run);
   }
 
@@ -266,13 +299,13 @@ function drawTimeline(svg, opt) {
     el("rect", { x: x - 4, y: top - 4, width: 8, height: bot - top + 8, fill: "#000" }, svg);
     el("rect", { x: x - 1.5, y: top - (opt.mini ? 2 : 14), width: 3, height: bot - top + (opt.mini ? 4 : 20), fill, class: cls }, svg);
     if (opt.mini) continue;
-    const label = `${hhmm(e.ts)} ${e.process.toUpperCase()}`, lw = label.length * 7.2 + 10;
+    const label = `${hhmm(e.ts)} ${e.process.toUpperCase()}`, lw = label.length * 7.8 + 10;
     const row = rows[0] < x - 4 ? 0 : rows[1] < x - 4 ? 1 : -1;
     if (row < 0) continue;
     rows[row] = x + lw;
     const y = 8 + row * 19;
     el("rect", { x: x - 2, y, width: lw, height: 17, fill, class: cls }, svg);
-    const tx = el("text", { x: x + 3, y: y + 12.5, fill: "#000", "font-family": "Red Hat Mono", "font-size": 11, "font-weight": 700 }, svg);
+    const tx = el("text", { x: x + 3, y: y + 12.5, fill: "#000", "font-family": "Red Hat Mono", "font-size": 12, "font-weight": 700 }, svg);
     tx.textContent = label;
   }
 
@@ -282,7 +315,7 @@ function drawTimeline(svg, opt) {
     for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
       const x = X(t);
       el("rect", { x, y: bot + 14, width: 1, height: 6, fill: "#6b6b6b" }, svg);
-      const tx = el("text", { x: x + 4, y: bot + 30, fill: "#8a8a8a", "font-family": "Red Hat Mono", "font-size": 11 }, svg);
+      const tx = el("text", { x: x + 4, y: bot + 30, fill: "#b6b6b6", "font-family": "Red Hat Mono", "font-size": 12 }, svg);
       tx.textContent = hhmm(t);
     }
   }
@@ -291,11 +324,9 @@ function drawTimeline(svg, opt) {
   return { X, now, top, bot, x0, start };
 }
 
-// One clock moves the waves and the mascot riding the big one, so they stay in step.
-// The wave scrolls left one wavelength per beat; the point under the mascot then rises
-// and falls as amp·sin(2π·phase), and the mascot tilts with the slope there.
+// One clock moves every wave: each scrolls left one wavelength per beat.
 const BEAT_MS = 1600;
-let riderWave = null, waveCache = null, waveTab = null;
+let waveCache = null, waveTab = null;
 // cache the visible tab's wave groups; re-query only when the tab element changes
 function waveGroups() {
   const tab = document.querySelector(".tab.on");
@@ -304,18 +335,16 @@ function waveGroups() {
 }
 document.addEventListener("visibilitychange", () => {
   document.body.classList.toggle("hidden", document.hidden);
+  if (window.pywebview?.api) reportTab();
   if (!document.hidden && window.pywebview?.api) refreshData();
 });
+let waveAt = 0;
 function beat(t) {
+  requestAnimationFrame(beat);
+  if (t - waveAt < 30) return;       // 30 frames a second is smooth enough here
+  waveAt = t;
   const ph = (t % BEAT_MS) / BEAT_MS, a = 2 * Math.PI * ph;
   waveGroups().forEach((g) => g.setAttribute("transform", `translate(${(-ph * g.dataset.period).toFixed(2)} 0)`));
-  const r = $("rider");
-  if (riderWave) {
-    const { amp, period } = riderWave;
-    const deg = Math.max(-35, Math.min(35, Math.atan((amp * 2 * Math.PI / period) * Math.cos(a)) * 180 / Math.PI));
-    r.style.transform = `translateY(${(amp * Math.sin(a)).toFixed(2)}px) rotate(${deg.toFixed(1)}deg)`;
-  } else r.style.transform = "";
-  requestAnimationFrame(beat);
 }
 if (!reduced) requestAnimationFrame(beat);
 
@@ -326,17 +355,18 @@ function drawAllTimelines() {
     const right = $("field").querySelector(".field-r").offsetWidth + 40;
     const g = drawTimeline(big, { left: 16, right, top: 50, bottom: 44, mini: false });
     if (g) {
-      const rider = $("rider"), size = 60;
-      rider.innerHTML = `<use href="#m-${shapeOf(mood)}"/>`;
-      rider.setAttribute("style", `left:${g.X(g.now) - size / 2}px;top:${(g.top + g.bot) / 2 - size / 2}px;--mf:${MOODS[mood].c};--me:${MOODS[mood].ink};--mg:#fff`);
+      const rider = $("rider"), sh = shapeOf(mood), size = Math.round(Math.min(128, big.clientHeight * 0.52));
+      if (rider.dataset.shape !== sh) { rider.dataset.shape = sh; rider.innerHTML = riderFace(sh, undefined, history?.streak || 0); }
+      // the box is twice the character's size: WebKit cuts off anything drawn outside it.
+      // Set one by one, because emotion.js moves the box with translate and rotate.
+      const css = { width: `${size * 2}px`, height: `${size * 2}px`, left: `${g.X(g.now) - size}px`, top: `${g.bot - size * (sh === "sleep" ? 1.62 : 1.43)}px`, "--mf": MOODS[mood].c, "--me": MOODS[mood].ink, "--mg": "#fff" };
+      for (const k in css) rider.style.setProperty(k, css[k]);
       const scan = $("scan"), sx = Math.max(g.x0, g.X(g.start));
       scan.style.cssText = `left:${sx}px;top:${g.top}px;height:${g.bot - g.top}px;--scan-w:${Math.max(0, g.X(g.now) - sx)}px`;
       scan.classList.toggle("go", g.X(g.now) - sx > 40);
-      const nmin = (timeline?.minutes || []).length;
-      const act = (timeline?.minutes || []).filter((m) => m.active >= 6).length;
-      const known = (timeline?.minutes || []).some((m) => m.active >= 0);
-      $("sum-line").textContent = nmin
-        ? (known ? `${act} OF ${nmin} MIN AT THE KEYBOARD · ${catches().length} CATCHES` : `${nmin} MIN · ${catches().length} CATCHES`)
+      const ms = timeline?.minutes || [], best = Math.max(0, ...ms.map((m) => m.run || 0)), nc = catches().length;
+      $("sum-line").textContent = ms.length
+        ? `LONGEST UNBROKEN ${best} MIN · ${nc} CATCH${nc === 1 ? "" : "ES"}`
         : "THE TIMELINE FILLS IN AS YOU WORK";
     }
   }
@@ -372,14 +402,14 @@ function renderCatalogue() {
   if (!S) return;
   const mins = Object.fromEntries((history?.ranking || []).map((r) => [r.vibe, r.minutes]));
   const order = [...ORDER].sort((a, b) => (mins[b] || 0) - (mins[a] || 0) || ORDER.indexOf(a) - ORDER.indexOf(b));
-  $("catalogue").innerHTML = order.map((name, i) => {
+  const html = order.map((name, i) => {
     const m = MOODS[name], now = name === mood;
     return `<button class="c${now ? " now" : ""}" data-mood="${esc(name)}" aria-pressed="${now}" aria-label="${esc(name)} mood">
       <div class="rank"><b>No.${i + 1}</b><span>${Math.round(mins[name] || 0)}${ORDER.length >= 6 ? "m" : ` MIN${i === 0 ? " / WK" : ""}`}</span></div>
       <div class="art">${mascot(name, 118, now)}</div>
-      <div class="plate"><span class="name">${esc(name)}</span><span class="kana">${m.kana ? `${esc(m.kana)} · ` : ""}${GREEK[m.wave]}</span></div>
-      <div class="note">${esc(m.note)}</div>${now ? '<span class="badge">NOW</span>' : ""}</button>`;
+      <div class="plate"><span class="name">${esc(name)}</span><span class="kana">${m.kana ? `${esc(m.kana)} · ` : ""}${GREEK[m.wave]}</span></div>${now ? '<span class="badge">NOW</span>' : ""}</button>`;
   }).join("");
+  if (changed("cathtml", html)) $("catalogue").innerHTML = html;   // redrawing would restart the characters
 }
 $("catalogue").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mood]");
@@ -409,11 +439,34 @@ function renderNowPlaying() {
       : map ? "Waiting for Spotify" : (S.localMusic ? "No local songs for this mood" : `Pick a playlist for ${mood} in Sound`);
   }
 }
+// Code 128: bar and gap widths for each symbol value; 104 starts set B, 106 stops
+const C128 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112".split(" ");
+function code128(text) {
+  const vals = [104, ...[...text].map((c) => c.charCodeAt(0) - 32)];
+  vals.push(vals.reduce((sum, v, i) => sum + v * (i || 1), 0) % 103, 106);
+  return vals.map((v) => C128[v]).join("");
+}
+const BC_PX = 2, BC_QUIET = 8;      // one module, and the blank between two prints
+const bcCache = {};
+// the gaps are painted black over a strip that is white up to the value and grey after it
+function gapsFor(text) {
+  if (bcCache[text]) return bcCache[text];
+  let x = 0; const stops = [];
+  [...code128(text)].forEach((w, i) => { const e = x + w * BC_PX; stops.push(`${i % 2 ? "#000" : "transparent"} ${x}px ${e}px`); x = e; });
+  const end = x + BC_QUIET * BC_PX; stops.push(`#000 ${x}px ${end}px`);
+  return (bcCache[text] = { image: `linear-gradient(90deg, ${stops.join(", ")})`, width: `${end}px` });
+}
+// a volume strip is the barcode of its own value, with the value printed on the handle
+function printRange(input) {
+  const text = `${input.value}%`, box = input.parentElement.style, g = gapsFor(text);
+  box.setProperty("--v", input.value / 100); box.setProperty("--gaps", g.image); box.setProperty("--gaps-w", g.width);
+  input.setAttribute("aria-valuetext", text);
+  const out = $(`${input.id}-o`); if (out) out.textContent = text;
+}
 function setRange(input, v) {
   if (document.activeElement === input) return;
   input.value = Math.round(v * 100);
-  input.style.setProperty("--v", `${input.value}%`);
-  const out = $(`${input.id}-o`); if (out) out.textContent = pad3(input.value);
+  printRange(input);
 }
 function renderMixer() {
   const vols = { music: S.musicVolume, binaural: S.binauralVolume, ambient: S.ambientVolume };
@@ -432,11 +485,10 @@ function renderMixer() {
 }
 let volTimer = 0;
 document.querySelectorAll("input[data-vol]").forEach((i) => i.addEventListener("input", () => {
-  i.style.setProperty("--v", `${i.value}%`);
-  const out = $(`${i.id}-o`); if (out) out.textContent = pad3(i.value);
+  printRange(i);
   // keep the twin slider on the other tab in step
   document.querySelectorAll(`input[data-vol="${i.dataset.vol}"]`).forEach((o) => {
-    if (o !== i) { o.value = i.value; o.style.setProperty("--v", `${i.value}%`); const oo = $(`${o.id}-o`); if (oo) oo.textContent = pad3(i.value); }
+    if (o !== i) { o.value = i.value; printRange(o); }
   });
   clearTimeout(volTimer);
   volTimer = setTimeout(() => {
@@ -470,16 +522,17 @@ function renderWeek() {
   if (!W || !H || !history) return;
   const rank = history.ranking || [];
   const total = rank.reduce((a, r) => a + r.minutes, 0);
-  $("wk-total").textContent = `${total} MIN`;
+  const days = history?.streak || 0;
+  $("wk-total").textContent = `${total} MIN${days > 1 ? ` · ${days} DAYS IN A ROW` : ""}`;
   svg.innerHTML = "";
-  if (!total) { const t = el("text", { x: 0, y: 20, fill: "#8a8a8a", "font-family": "Red Hat Mono", "font-size": 12 }, svg); t.textContent = "No sessions yet this week."; return; }
+  if (!total) { const t = el("text", { x: 0, y: 20, fill: "#b6b6b6", "font-family": "Red Hat Mono", "font-size": 12 }, svg); t.textContent = "No sessions yet this week."; return; }
   const max = Math.max(...rank.map((r) => r.minutes)), bw = (W - 30) / ORDER.length - 10;
   for (let x = 0; x < 12; x += 4) el("rect", { x, y: 10, width: x === 4 ? 1 : 2, height: H - 10, fill: "#fff" }, svg);
   ORDER.forEach((name, i) => {
     const r = rank.find((q) => q.vibe === name) || { minutes: 0 };
     const h = Math.max(2, (r.minutes / max) * (H - 30)), x = 20 + i * (bw + 10), y = H - h;
     el("rect", { x, y, width: bw, height: h, fill: name === mood ? MOODS[name].c : "#fff" }, svg);
-    const t = el("text", { x, y: y - 5, fill: "#fff", "font-family": "Red Hat Mono", "font-size": 11 }, svg);
+    const t = el("text", { x, y: y - 5, fill: "#fff", "font-family": "Red Hat Mono", "font-size": 12 }, svg);
     t.textContent = name.slice(0, ORDER.length > 6 ? 2 : 3).toUpperCase();
   });
 }
@@ -603,11 +656,11 @@ function renderEditor() {
   if (!edit) return;
   const d = edit.draft, look = draftLook(), isNew = !edit.original;
   $("m-title").textContent = isNew ? "NEW MOOD" : `No.${ORDER.indexOf(edit.original) + 1} · ${edit.original.toUpperCase()}`;
-  for (const [id, k] of [["m-name", "name"], ["m-kana", "kana"], ["m-note", "note"]]) if (document.activeElement !== $(id)) $(id).value = d[k] || "";
+  for (const [id, k] of [["m-name", "name"], ["m-kana", "kana"]]) if (document.activeElement !== $(id)) $(id).value = d[k] || "";
   // the specimen card: this mood in its own colours, like its catalogue card
   const spec = $("m-spec");
   spec.style.cssText = `--mood:${look.c};--mood-p:${look.p};--mood-ink:${look.ink};--mood-sub:${look.sub}`;
-  spec.innerHTML = `<div class="art">${mascotSvg(d.shape, 84, look)}</div><div><div class="plate"><span class="name">${esc(d.name || "—")}</span><span class="kana">${d.kana ? `${esc(d.kana)} · ` : ""}${GREEK[d.wave]}</span></div><div class="note">${esc(d.note || " ")}</div></div>`;
+  spec.innerHTML = `<div class="art">${mascotSvg(d.shape, 84, look)}</div><div><div class="plate"><span class="name">${esc(d.name || "—")}</span><span class="kana">${d.kana ? `${esc(d.kana)} · ` : ""}${GREEK[d.wave]}</span></div></div>`;
   $("m-shapes").innerHTML = (meta?.shapes || Object.keys(SHAPE_NAME)).map((sh) => `<button type="button" class="shp" data-shape="${sh}" aria-pressed="${sh === d.shape}" aria-label="${SHAPE_NAME[sh]}">${mascotSvg(sh, 40, sh === d.shape ? look : null)}<span>${SHAPE_NAME[sh].toUpperCase()}</span></button>`).join("");
   const sw = SWATCHES.includes(d.colour) ? SWATCHES : [...SWATCHES.slice(0, -1), d.colour];
   $("m-swatches").innerHTML = sw.map((c) => `<button type="button" class="sw" data-colour="${c}" style="--sw:${c}" aria-pressed="${c === d.colour}" aria-label="${c}"></button>`).join("")
@@ -658,7 +711,6 @@ $("m-form").addEventListener("input", (e) => {
   const t = e.target; if (!edit) return;
   if (t.id === "m-name") { edit.draft.name = t.value; renderEditor(); renderMoodList(true); }
   if (t.id === "m-kana") { edit.draft.kana = t.value; renderEditor(); renderMoodList(true); }
-  if (t.id === "m-note") { edit.draft.note = t.value; renderEditor(); renderMoodList(true); }
   if (t.id === "m-warm") { edit.draft.warmth = Number(t.value); renderEditor(); renderMoodList(true); }
   if (t.id === "m-colour") setDraft("colour", t.value.toLowerCase());
 });
@@ -729,7 +781,7 @@ function renderSoundTab() {
   const sp = S.spotify || {};
   const connected = !!sp.user;
   setToggle($("s-mute"), S.muted);
-  setToggle($("s-local"), S.localMusic); setToggle($("s-ambon"), S.ambientEnabled); setToggle($("s-loop"), S.infiniteLoop);
+  setToggle($("s-local"), S.localMusic); setToggle($("s-ambon"), S.ambientEnabled); setToggle($("s-loop"), S.infiniteLoop); setToggle($("s-beat"), S.beatEnabled);
   const hz = WAVES[S.binauralWave] || 10;
   $("s-hz").textContent = `L 200 HZ · R ${200 + hz} HZ`;
   if (changed("waves", [S.binauralWave])) {
@@ -814,6 +866,7 @@ $("s-mute").addEventListener("click", () => api("set_mute", !S.muted));
 $("s-local").addEventListener("click", () => api("set_local_music", !S.localMusic));
 $("s-ambon").addEventListener("click", () => api("set_ambient_enabled", !S.ambientEnabled));
 $("s-loop").addEventListener("click", () => api("set_infinite_loop", !S.infiniteLoop));
+$("s-beat").addEventListener("click", () => api("set_beat_enabled", !S.beatEnabled));
 
 // ── guard tab ─────────────────────────────────────────────────────────────────
 function renderGuardSettings() {
@@ -1070,8 +1123,8 @@ function renderLogDays() {
       const r = el("rect", { x, y, width: bw, height: h, fill: name === mood ? MOODS[name].c : "url(#dot)", stroke: "#000", "stroke-width": 1 }, svg);
       el("title", {}, r).textContent = `${name}: ${Math.round(v)} min`;
     }
-    const lab = el("text", { x, y: H - 8, fill: "#8a8a8a", "font-family": "Red Hat Mono", "font-size": 11 }, svg); lab.textContent = d.label;
-    const t = el("text", { x, y: y - 6, fill: "#fff", "font-family": "Red Hat Mono", "font-size": 11 }, svg); t.textContent = Math.round(tot(d)) || "—";
+    const lab = el("text", { x, y: H - 8, fill: "#b6b6b6", "font-family": "Red Hat Mono", "font-size": 12 }, svg); lab.textContent = d.label;
+    const t = el("text", { x, y: y - 6, fill: "#fff", "font-family": "Red Hat Mono", "font-size": 12 }, svg); t.textContent = Math.round(tot(d)) || "—";
   });
   const c = history.counts || {};
   $("l-counts").textContent = `CAUGHT ${(c.flagged || 0) + (c.killed || 0)} · CLOSED ${c.closed || 0} · UNLOCKED ${c.unlocked || 0}`;

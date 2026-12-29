@@ -6,6 +6,7 @@
 <title>Vibe</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="vibe.css">
+<link rel="stylesheet" href="emotion.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -42,9 +43,10 @@
   <!-- SESSION -->
   <section class="tab on" id="t-session" role="tabpanel">
     <div class="field" id="field">
-      <svg class="tl" id="tl-big" aria-label="This session, one bar per minute"></svg>
+      <canvas id="weather" aria-hidden="true"></canvas>
+      <svg class="tl" id="tl-big" aria-label="This session, one bar per minute; window switches slice a bar into thinner lines"></svg>
       <div class="scan" id="scan"></div>
-      <svg class="rider" id="rider" viewBox="0 0 130 130"></svg>
+      <svg class="rider" id="rider" viewBox="-65 -65 260 260"></svg>
       <div class="field-r">
         <div class="timer" id="timer">00:00:00</div>
         <div class="lab" id="now-line"></div>
@@ -95,7 +97,6 @@
             <div class="spec" id="m-spec"></div>
             <label class="fld"><span>NAME</span><input class="inp" id="m-name" maxlength="16" spellcheck="false" required></label>
             <label class="fld"><span>KANA</span><input class="inp" id="m-kana" maxlength="20" spellcheck="false" placeholder="optional, e.g. ディープ"></label>
-            <label class="fld"><span>NOTE</span><input class="inp" id="m-note" maxlength="60" placeholder="one line about this character"></label>
             <div class="h" style="margin-top:14px"><span>CHARACTER</span><span>THE MASCOT'S SHAPE</span></div>
             <div class="shapes" id="m-shapes" role="group" aria-label="Mascot"></div>
             <div class="h" style="margin-top:14px"><span>COLOUR</span><span id="m-hex"></span></div>
@@ -133,7 +134,7 @@
     <div class="mini" data-mini></div>
     <div class="g2">
       <div class="pane">
-        <div class="h"><span>SPOTIFY · PLAYING ON</span><select class="sel" id="s-device" aria-label="Play on"></select></div>
+        <div class="h"><span>SPOTIFY ON</span><select class="sel" id="s-device" aria-label="Play on"></select></div>
         <div id="s-np"></div>
         <div class="h" style="margin-top:18px"><span>PLAYLIST PER MOOD</span><span>NONE: LOCAL MUSIC OR SILENCE</span></div>
         <div id="s-playlists"></div>
@@ -150,6 +151,7 @@
         <div class="set"><div><div class="lbl-l">Local music</div><div class="sub">Songs from the mood folders when Spotify isn't playing</div></div><button class="tg" id="s-local" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Ambient layer</div><div class="sub">Background track under the music</div></div><button class="tg" id="s-ambon" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Loop ambient</div><div class="sub">Repeat the ambient track without a gap</div></div><button class="tg" id="s-loop" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+        <div class="set"><div><div class="lbl-l">Dance to the beat</div><div class="sub">The character on Session follows what your speakers play. Never the microphone, and nothing is stored</div></div><button class="tg" id="s-beat" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
       </div>
     </div>
   </section>
@@ -316,6 +318,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="veil" id="veil"><div class="veil-bars"></div></div>
+<script src="faces.js"></script>
 <script src="vibe.js"></script>
+<script src="emotion.js"></script>
 </body>
 </html>
