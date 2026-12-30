@@ -108,6 +108,8 @@ class VibeAPI:
         self._window: Optional["webview.Window"] = None
         self._push_thread: Optional[threading.Thread] = None
         self._last_snapshot: dict[str, Any] = {}
+        self._brave = BraveTint()
+        self._code = CodeTint()
 
     # ── window + push loop ───────────────────────────────────────────────────
 
@@ -189,10 +191,10 @@ class VibeAPI:
             "accentSync": s.accent_sync,
             "panelTint": s.panel_tint,
             "browserTint": s.browser_tint,
-            "browserTintReady": BraveTint().ready(),
+            "browserTintReady": self._brave.ready(),
             "windowTint": s.window_tint,
             "codeTint": s.code_tint,
-            "codeTintReady": CodeTint().ready(),
+            "codeTintReady": self._code.ready(),
             "musicVolume": round(float(s.music_volume), 3),
             "binauralVolume": round(float(s.binaural_volume), 3),
             "ambientVolume": round(float(s.ambient_volume), 3),
@@ -330,6 +332,8 @@ class VibeAPI:
                 st.moods.remove(name)
                 st.mood_playlists.pop(name, None)
                 st.mood_rules = rules.drop_mood(st.mood_rules, name)
+                if st.pomo_break_mood == name:
+                    st.pomo_break_mood = "Chill" if st.moods.has("Chill") else st.moods.first()
         except MoodError as e:
             return {"ok": False, "error": str(e)}
         log.info("Mood %s deleted", name)

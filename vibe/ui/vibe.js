@@ -1059,7 +1059,7 @@ function pretty(key, v) {
   if (key.endsWith("night-light-enabled") || /enable-animations|desktop-effects|event-sounds/.test(key)) s = s === "true" ? "on" : s === "false" ? "off" : s;
   if (key.endsWith("text-scaling-factor")) s = `${Math.round(Number(s) * 100)}%`;
   if (key === "backlight percentage") s = `${s}%`;
-  if (key === "vscode colours") s = s.match(/activeBackground"\s*:\s*"(#[0-9a-f]{6})/i)?.[1] || "yours";
+  if (key === "vscode colours") s = s.match(/titleBar\.activeBackground"\s*:\s*"(#[0-9a-f]{6})/i)?.[1] || "yours";
   if (key === "brave theme") s = s.match(/#[0-9a-f]{6}/i)?.[0] || "yours";
   if (key === "dark" || key === "dnd" || key === "panel_autohide") s = s === "true" ? "on" : s === "false" ? "off" : s;
   return s;

@@ -128,6 +128,10 @@ def put_entry(text: str, value: Optional[str]) -> str:
     trailing = text[last - 1] == ","   # keep the user's trailing comma
     comma = "," if entries and not trailing else ""
     tail = text[last:]
+    comment = re.match(r"([ \t]*//[^\n]*)(.*)", tail, re.S)
+    if comment:
+        # keep a trailing comment on the line it belonged to
+        return text[:last] + f'{comma}{comment.group(1)}\n    "{KEY}": {value}{"," if trailing else ""}' + comment.group(2)
     return text[:last] + f'{comma}\n    "{KEY}": {value}{"," if trailing else ""}' + (tail if "\n" in tail.split("}")[0] else "\n" + tail.lstrip(" \t"))
 
 
@@ -138,11 +142,17 @@ class CodeTint:
         self.path = path
 
     def ready(self) -> bool:
-        return self.path.parent.is_dir() and os.access(self.path if self.path.exists() else self.path.parent, os.W_OK)
+        try:
+            target = self.path.resolve()
+        except OSError:
+            return False
+        if not target.parent.is_dir() or not os.access(target.parent, os.W_OK):
+            return False
+        return not target.exists() or os.access(target, os.W_OK)
 
     def _text(self) -> str:
         try:
-            text = self.path.read_text(encoding="utf-8")
+            text = self.path.read_text(encoding="utf-8-sig")
         except FileNotFoundError:
             text = ""
         return text if text.strip() else "{\n}\n"

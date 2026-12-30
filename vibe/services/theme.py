@@ -95,8 +95,7 @@ class ThemeModule:
             elif key == "dark":
                 self.desktop.set_dark_mode(value)
             elif key == "accent":
-                if value is not None:
-                    self.desktop.set_accent(value)
+                self.desktop.set_accent(value)
             elif key == "temperature":
                 self.desktop.set_temperature(value)
             else:

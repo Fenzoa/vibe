@@ -122,3 +122,32 @@ def test_no_vscode_means_nothing_is_written(tmp_path):
     code = vscode.CodeTint(tmp_path / "Code/User/settings.json")
     assert not code.ready()
     assert CODE not in make(FakeGSettings(), code=code).snapshot()
+
+
+def test_vscode_handles_bom_and_keeps_inline_comment_on_its_line(tmp_path):
+    path = tmp_path / "settings.json"
+    before = '\ufeff{\n  "a": 1 // keep on a\n}\n'
+    path.write_text(before, encoding="utf-8")
+    code = vscode.CodeTint(path)
+    code.set_colour("#5f8bff")
+    written = path.read_text(encoding="utf-8")
+    assert '"a": 1, // keep on a\n' in written
+    assert vscode.parse(written)[vscode.KEY]["titleBar.activeBackground"] == "#5f8bff"
+    code.restore("")
+    assert vscode.parse(path.read_text(encoding="utf-8")) == {"a": 1}
+
+
+def test_vscode_ready_checks_symlink_target_parent(tmp_path):
+    import os
+
+    ro = tmp_path / "ro"
+    ro.mkdir()
+    real = ro / "settings.json"
+    real.write_text("{}")
+    link = tmp_path / "link.json"
+    link.symlink_to(real)
+    ro.chmod(0o555)
+    try:
+        assert not vscode.CodeTint(link).ready() or os.geteuid() == 0
+    finally:
+        ro.chmod(0o755)

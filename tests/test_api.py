@@ -203,3 +203,16 @@ def test_silence_allow_list_is_saved():
     assert config.load()["silence_allow"] == ["vlc"]
     api.remove_silence_allow("vlc")
     assert config.load()["silence_allow"] == []
+
+
+def test_deleting_break_mood_resets_pomo_break_mood():
+    st = AppState()
+    api = VibeAPI(st)
+    st.pomo_break_mood = "Chill"
+    assert api.delete_mood("Chill")["ok"]
+    assert st.pomo_break_mood != "Chill" and st.moods.has(st.pomo_break_mood)
+
+
+def test_hidden_add_form_is_actually_hidden_in_css():
+    css = (config.UI_DIR / "vibe.css").read_text()
+    assert ".add[hidden] { display: none; }" in css

@@ -61,3 +61,19 @@ def test_mood_extras_reach_the_desktop_and_yours_puts_them_back():
     state.current_vibe = "Focus"
     mod.tick()
     assert desk.current["icon_theme"] is None and desk.current["brightness"] is None
+
+
+def test_turning_accent_sync_off_restores_users_accent():
+    from test_cinnamon import FakeGSettings, make
+
+    gs = FakeGSettings()
+    desk = make(gs)
+    desk.snapshot()
+    state = AppState()
+    mod = ThemeModule(state, desk)
+    mod.tick()
+    assert gs.store["org.cinnamon.desktop.interface gtk-theme"] == "'Mint-Y-Dark-Blue'"
+    state.accent_sync = False
+    mod.tick()
+    assert gs.store["org.cinnamon.desktop.interface gtk-theme"] == "'Mint-Y-Dark-Orange'"
+    assert gs.store["org.cinnamon.theme name"] == "'Mint-Y-Dark-Orange'"

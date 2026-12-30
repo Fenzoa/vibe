@@ -56,7 +56,7 @@ class DryRunDesktop(Desktop):
     def set_dark_mode(self, dark: bool) -> None:
         self._record("dark", dark)
 
-    def set_accent(self, accent: str) -> None:
+    def set_accent(self, accent: Optional[str]) -> None:
         self._record("accent", accent)
 
     def set_tint_colour(self, colour: Optional[str]) -> None:

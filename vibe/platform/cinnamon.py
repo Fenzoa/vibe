@@ -304,7 +304,7 @@ class CinnamonDesktop(Desktop):
         self._set(PORTAL, "color-scheme", "'prefer-dark'" if dark else "'prefer-light'")
         self._apply_theme()
 
-    def set_accent(self, accent: str) -> None:
+    def set_accent(self, accent: Optional[str]) -> None:
         self._accent = accent
         self._apply_theme()
 

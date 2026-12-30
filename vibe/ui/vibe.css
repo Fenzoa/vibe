@@ -209,6 +209,7 @@ input.inp::placeholder { color: #666; }
 .lamp.on { background: var(--guard); border-color: var(--guard); }
 .cnt { text-align: right; }
 .add { display: flex; gap: 6px; margin-top: 10px; }
+.add[hidden] { display: none; }
 .add .inp { flex: 1; min-width: 0; }
 .own { display: flex; margin-top: 6px; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; color: var(--dim); }
 .own .btn { flex: none; }

@@ -285,7 +285,6 @@ class SonicModule:
         ambient_on = bool(getattr(self.state, "ambient_enabled", True))
         av     = 0.0 if muted or not ambient_on else float(self.state.ambient_volume)
         bv     = 0.0 if muted else float(self.state.binaural_volume)
-        wave   = self.state.binaural_wave
 
         # Vibe change — reload playlist, ambient, default wave
         if vibe != self.current_vibe:
@@ -295,6 +294,8 @@ class SonicModule:
             self.mood_wave = mood.wave
             with self.state.lock:
                 self.state.binaural_wave = mood.wave
+
+        wave   = self.state.binaural_wave
 
         # Volume updates
         if self.music_ch    is not None: self.music_ch.set_volume(mv)
@@ -454,10 +455,9 @@ class SonicModule:
 
     def _binaural_loop(self) -> None:
         """
-        Uses pygame's loops=-1 for seamless repetition.  The segment already
-        has fade-in/out baked in, so even on loop boundaries the waveform is
-        smooth.  When wave or volume changes, we rebuild and restart via
-        restart_binaural_thread() which is called from tick().
+        Uses pygame's loops=-1 for seamless repetition (each segment spans a
+        whole number of cycles). When wave or volume changes, we rebuild and
+        restart via _restart_binaural_thread() which is called from tick().
         """
         log.info("BinauralLoop started.")
         active_sound: Optional["pygame.mixer.Sound"] = None
@@ -487,7 +487,8 @@ class SonicModule:
                     continue
                 if self.binaural_ch is not None:
                     self.binaural_ch.fadeout(200)
-                    time.sleep(0.22)
+                    if self.binaural_stop.wait(timeout=0.22):
+                        break
                     self.binaural_ch.play(new_sound, loops=-1)
                     self.binaural_ch.set_volume(vol)
                 active_sound      = new_sound

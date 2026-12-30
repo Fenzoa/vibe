@@ -39,8 +39,8 @@ class Desktop(ABC):
     def set_dark_mode(self, dark: bool) -> None: ...
 
     @abstractmethod
-    def set_accent(self, accent: str) -> None:
-        """accent is a colour name such as 'Purple' or 'Teal'."""
+    def set_accent(self, accent: Optional[str]) -> None:
+        """accent is a colour name such as 'Purple' or 'Teal'; None restores the user's."""
 
     def set_tint_colour(self, colour: Optional[str]) -> None:
         """The mood's own #rrggbb for the panel, windows, Brave and VS Code; None uses the theme's accent."""
