@@ -70,6 +70,8 @@ class AppState:
     panel_tint: bool = True           # whole panel in the mood's colour
     accents_matched: bool = True      # saved moods have the accents nearest their colour
     browser_tint: bool = True         # Brave too, once install.sh --brave has run
+    window_tint: bool = True          # title bars and app highlights in the mood's colour
+    code_tint: bool = True            # VS Code's bars too, when it is installed
     reapply_requested: bool = False
 
     # Audio

@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import tint
+from . import tint, tint_gtk, vscode
 from .base import Desktop
 
 log = logging.getLogger("vibe.platform.cinnamon")
@@ -57,6 +57,8 @@ SCREEN = "org.cinnamon.SettingsDaemon.Power.Screen"
 MIN_BACKLIGHT = 5
 # Not a gsettings key either: the policy file that colours Brave (tint.py).
 BRAVE = "brave theme"
+# Nor this: the colour entry in VS Code's settings.json (vscode.py).
+CODE = "vscode colours"
 
 THEME_DIRS = [Path("/usr/share/themes"), Path.home() / ".themes", Path.home() / ".local/share/themes"]
 MINT = re.compile(r"^(?P<family>Mint-[YL])(?P<dark>-Dark(?:er)?)?(?:-(?P<accent>[A-Za-z]+))?$")
@@ -133,13 +135,20 @@ class CinnamonDesktop(Desktop):
                  bus: Runner = _run_gdbus,
                  panel_theme: Optional[Callable[[str, Optional[str]], Optional[str]]] = None,
                  accent_colour: Callable[[str], Optional[str]] = tint.accent_colour,
-                 brave: Optional[tint.BraveTint] = None) -> None:
+                 brave: Optional[tint.BraveTint] = None,
+                 app_theme: Optional[Callable[[str, Optional[str]], Optional[str]]] = None,
+                 code: Optional[vscode.CodeTint] = None) -> None:
         self._run = run
         real = run is _run_gsettings      # a fake gsettings must not reach real files
         self._panel_theme = panel_theme or (tint.build_panel_theme if real else lambda base, colour: None)
+        self._app_theme = app_theme or (tint_gtk.build_gtk_theme if real else lambda base, colour: None)
         self._accent_colour = accent_colour
         self._brave = brave or (tint.BraveTint() if real else None)
+        self._code = code or (vscode.CodeTint() if real else None)
         self._tint_panel = False
+        self._tint_windows = False
+        self._tint_code = False
+        self._code_written = False
         self._tint_colour: Optional[str] = None
         self._tint_browser = False
         self._brave_written = False
@@ -155,7 +164,7 @@ class CinnamonDesktop(Desktop):
         self._orig: dict[str, str] = {}
         self._held = False          # inside batch(): theme writes wait for the end
         self._theme_due = False
-        self._theme_name: Optional[tuple[Any, ...]] = None   # name, tint colour, panel and browser tint
+        self._theme_name: Optional[tuple[Any, ...]] = None   # name, tint colour, what is tinted
         self._written: set[str] = set()
         self._snapped = False
         self._backlight_set: Optional[int] = None
@@ -220,13 +229,18 @@ class CinnamonDesktop(Desktop):
                 snap[BRAVE] = self._brave.read()
             except OSError as e:
                 log.warning("Cannot read Brave's theme: %s", e)
+        if self._code and self._code.ready():
+            try:
+                snap[CODE] = self._code.read()
+            except (OSError, ValueError) as e:
+                log.warning("Cannot read VS Code's settings; leaving them alone: %s", e)
         return snap
 
     def snapshot(self) -> dict[str, Any]:
         snap = self.read_current()
         self._orig = {k: v for k, v in snap.items() if isinstance(v, str)}
         self._written.clear()
-        self._brave_written = False
+        self._brave_written = self._code_written = False
         self._snapped = True
         theme = snap.get(f"{INTERFACE} gtk-theme", "").strip("'")
         m = MINT.match(theme)
@@ -251,6 +265,11 @@ class CinnamonDesktop(Desktop):
                     if self._brave and self._brave.ready() and (recovering or self._brave_written):
                         self._brave.write(raw)
                         self._brave_written = False
+                    continue
+                if full_key == CODE:
+                    if self._code and self._code.ready() and (recovering or self._code_written):
+                        self._code.restore(raw)
+                        self._code_written = False
                     continue
                 if not recovering and full_key not in self._written:
                     continue
@@ -301,6 +320,14 @@ class CinnamonDesktop(Desktop):
         self._tint_browser = enabled
         self._apply_theme()
 
+    def set_window_tint(self, enabled: bool) -> None:
+        self._tint_windows = enabled
+        self._apply_theme()
+
+    def set_code_tint(self, enabled: bool) -> None:
+        self._tint_code = enabled
+        self._apply_theme()
+
     def set_theme_family(self, family: Optional[str]) -> None:
         wanted = family or self._original_family
         if wanted == (self._family or self._original_family):
@@ -331,17 +358,20 @@ class CinnamonDesktop(Desktop):
         if not self._theme_check(name):
             log.warning("Theme %s is not installed; leaving the theme alone.", name)
             return
-        look = (name, self._tint_colour, self._tint_panel, self._tint_browser)
+        look = (name, self._tint_colour, self._tint_panel, self._tint_browser,
+                self._tint_windows, self._tint_code)
         if look == self._theme_name and f"{INTERFACE} gtk-theme" in self._written:
             return
         self._theme_name = look
-        self._set(INTERFACE, "gtk-theme", _quote(name))
+        apps = (self._app_theme(name, self._tint_colour) if self._tint_windows else None) or name
+        self._set(INTERFACE, "gtk-theme", _quote(apps))
         if self._shell_check(name):
             shell = (self._panel_theme(name, self._tint_colour) if self._tint_panel else None) or name
             self._set(CINNAMON_THEME, "name", _quote(shell))
         else:
             log.info("Theme %s has no Cinnamon part; keeping the panel theme.", name)
         self._apply_brave(name)
+        self._apply_code(name)
 
     def _apply_brave(self, theme: str) -> None:
         if BRAVE not in self._orig or not self._brave:
@@ -356,6 +386,20 @@ class CinnamonDesktop(Desktop):
                 self._brave_written = False
         except OSError as e:
             log.warning("Cannot colour Brave: %s", e)
+
+    def _apply_code(self, theme: str) -> None:
+        if CODE not in self._orig or not self._code:
+            return
+        colour = (self._tint_colour or self._accent_colour(theme)) if self._tint_code else None
+        try:
+            if colour:
+                self._code_written = True
+                self._code.set_colour(colour, self._orig[CODE])
+            elif self._code_written:
+                self._code.restore(self._orig[CODE])
+                self._code_written = False
+        except (OSError, ValueError) as e:
+            log.warning("Cannot colour VS Code: %s", e)
 
     def set_icon_theme(self, name: Optional[str]) -> None:
         self._set_or_yours(INTERFACE, "icon-theme", _quote(name) if name else None)

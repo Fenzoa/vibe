@@ -43,13 +43,19 @@ class Desktop(ABC):
         """accent is a colour name such as 'Purple' or 'Teal'."""
 
     def set_tint_colour(self, colour: Optional[str]) -> None:
-        """The mood's own #rrggbb for the panel and Brave; None uses the theme's accent."""
+        """The mood's own #rrggbb for the panel, windows, Brave and VS Code; None uses the theme's accent."""
 
     def set_panel_tint(self, enabled: bool) -> None:
         """Colour the whole panel, not just its highlights."""
 
     def set_browser_tint(self, enabled: bool) -> None:
         """Colour Brave's window (needs install.sh --brave)."""
+
+    def set_window_tint(self, enabled: bool) -> None:
+        """Colour title bars and the highlights inside apps."""
+
+    def set_code_tint(self, enabled: bool) -> None:
+        """Colour VS Code's bars."""
 
     @abstractmethod
     def set_temperature(self, kelvin: int) -> None:

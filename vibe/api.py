@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from . import config, moods, rules
 from .moods import Mood, MoodError
 from .platform.tint import BraveTint
+from .platform.vscode import CodeTint
 from .state import BINAURAL_WAVES, GUARDIAN_MODES
 
 if TYPE_CHECKING:
@@ -188,6 +189,9 @@ class VibeAPI:
             "panelTint": s.panel_tint,
             "browserTint": s.browser_tint,
             "browserTintReady": BraveTint().ready(),
+            "windowTint": s.window_tint,
+            "codeTint": s.code_tint,
+            "codeTintReady": CodeTint().ready(),
             "musicVolume": round(float(s.music_volume), 3),
             "binauralVolume": round(float(s.binaural_volume), 3),
             "ambientVolume": round(float(s.ambient_volume), 3),
@@ -708,6 +712,16 @@ class VibeAPI:
     def set_browser_tint(self, enabled: bool) -> dict[str, Any]:
         with self._state.lock:
             self._state.browser_tint = bool(enabled)
+        return self._changed()
+
+    def set_window_tint(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.window_tint = bool(enabled)
+        return self._changed()
+
+    def set_code_tint(self, enabled: bool) -> dict[str, Any]:
+        with self._state.lock:
+            self._state.code_tint = bool(enabled)
         return self._changed()
 
     def set_dnd(self, enabled: bool) -> dict[str, Any]:

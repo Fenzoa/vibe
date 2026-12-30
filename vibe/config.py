@@ -63,6 +63,8 @@ PERSISTED_FIELDS: tuple[str, ...] = (
     "accent_sync",
     "panel_tint",
     "browser_tint",
+    "window_tint",
+    "code_tint",
     "accents_matched",
     "music_volume",
     "binaural_volume",

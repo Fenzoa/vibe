@@ -23,6 +23,8 @@ class DryRunDesktop(Desktop):
             "tint": None,
             "panel_tint": False,
             "browser_tint": False,
+            "window_tint": False,
+            "code_tint": False,
             "temperature": 6500,
             "dnd": False,
             "panel_autohide": False,
@@ -65,6 +67,12 @@ class DryRunDesktop(Desktop):
 
     def set_browser_tint(self, enabled: bool) -> None:
         self._record("browser_tint", enabled)
+
+    def set_window_tint(self, enabled: bool) -> None:
+        self._record("window_tint", enabled)
+
+    def set_code_tint(self, enabled: bool) -> None:
+        self._record("code_tint", enabled)
 
     def set_temperature(self, kelvin: int) -> None:
         self._record("temperature", kelvin)

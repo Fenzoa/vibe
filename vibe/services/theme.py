@@ -17,6 +17,7 @@ EXTRA_SETTERS = {
     "family": "set_theme_family", "icons": "set_icon_theme", "cursor": "set_cursor_theme",
     "text": "set_text_scale", "animations": "set_animations", "sounds": "set_event_sounds",
     "brightness": "set_brightness", "tint": "set_tint_colour", "panel_tint": "set_panel_tint", "browser_tint": "set_browser_tint",
+    "window_tint": "set_window_tint", "code_tint": "set_code_tint",
 }
 
 
@@ -64,6 +65,8 @@ class ThemeModule:
             "tint": mood.colour if self.state.accent_sync else None,
             "panel_tint": bool(self.state.panel_tint),
             "browser_tint": bool(self.state.browser_tint),
+            "window_tint": bool(self.state.window_tint),
+            "code_tint": bool(self.state.code_tint),
             "temperature": int(self.state.screen_temp_k),
             "icons": mood.icon_theme,
             "cursor": mood.cursor_theme,
