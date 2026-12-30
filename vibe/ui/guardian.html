@@ -194,7 +194,7 @@
   function render() {
     const mood = S.vibe || "Focus", look = { ...FALLBACK, ...(S.look || {}) };
     const { c, p, ink, sub, shape } = look;
-    const ambient = S.kind === "ambient", app = S.app || "";
+    const ambient = S.kind === "ambient", app = S.app || "", site = S.source === "site";
     const now = new Date(), hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     $("mode-label").textContent = ambient ? "" : MODE[S.mode] || "";
     if (ambient) {
@@ -209,7 +209,7 @@
     } else {
       $("app").textContent = app;
       $("facts").innerHTML = `<span>Caught ${hhmm}</span><b>During ${esc(mood)}</b><span>Open for ${S.unlockMinutes} min if you unlock</span>`;
-      $("lede").textContent = `${app} was opened during your ${mood} session. Read this first.`;
+      $("lede").textContent = `${app} was opened during your ${mood} session. Read this first.${site ? " Closing shuts that browser window, with every tab in it." : ""}`;
       $("code").innerHTML = barcode(app);
     }
     $("mascot").innerHTML = `<svg viewBox="0 0 130 130" class="mz mz-${shape}" style="--mf:${c};--me:${ink};--mg:#fff"><use href="#m-${shape}"/></svg>`;
@@ -226,7 +226,7 @@
       pr.onclick = () => send("dismiss");
       se.hidden = true;
     } else {
-      pr.textContent = `Close ${app}`;
+      pr.textContent = site ? "Close the browser window" : `Close ${app}`;
       pr.onclick = () => send("close");
       se.onclick = () => send("unlock", S.mode === "oath" ? $("typed").value : "");
     }

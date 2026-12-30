@@ -58,8 +58,8 @@ class Mood:
     brightness: Optional[float] = None
     tidy: str = "off"
     silence: bool = False
-    watch_apps: Optional[list[str]] = None   # None = the shared watch list
-    watch_sites: list[str] = field(default_factory=list)
+    watch_apps: Optional[list[str]] = None   # None = the shared watch list, apps and sites
+    watch_sites: list[str] = field(default_factory=list)   # only used with watch_apps
     # hand-tuned palette for the built-ins; derived from colour when None
     pale: Optional[str] = None
     ink: Optional[str] = None

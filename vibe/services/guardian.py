@@ -5,7 +5,7 @@ overlay is an `Overlay` object (see vibe/overlay.py) that shows a Session and
 reports the user's choice back through GuardianModule.resolve().
 
 Outcomes
-  close   close the blocked app (allowed at any time)
+  close   close the blocked app, or the browser window showing the site (allowed at any time)
   unlock  allow the app for `unlock_minutes` (after the pause, or a typed oath)
   dismiss end an ambient reminder (after its pause)
 """
@@ -23,7 +23,9 @@ from typing import Any, Callable, Optional, Protocol
 
 from .. import config
 from .analytics import AnalyticsDB
+from ..platform.windows import Windows
 from .blocker import close_app
+from .sites import find_sites
 
 log = logging.getLogger("vibe.guardian")
 
@@ -85,6 +87,7 @@ class Session:
     unlock_minutes: int
     # the mood's colours and mascot shape, for the popup
     look: dict[str, str] = field(default_factory=dict)
+    source: str = "app"            # app | site
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     opened: float = field(default_factory=time.time)
 
@@ -98,6 +101,7 @@ class Session:
             "id": self.id,
             "kind": self.kind,
             "app": self.app,
+            "source": self.source,
             "mode": self.mode,
             "vibe": self.vibe,
             "look": dict(self.look),
@@ -121,8 +125,10 @@ class Overlay(Protocol):
 class GuardianModule:
     def __init__(self, state: Any, overlay: Overlay, db: Optional[AnalyticsDB] = None,
                  closer: Callable[[str], int] = close_app,
-                 passages: Optional[list[dict[str, Any]]] = None) -> None:
+                 passages: Optional[list[dict[str, Any]]] = None,
+                 windows: Optional[Windows] = None) -> None:
         self.state = state
+        self.windows = windows if windows is not None else Windows()
         self.overlay = overlay
         self.db = db or AnalyticsDB()
         self.closer = closer
@@ -150,19 +156,20 @@ class GuardianModule:
             while self.state.running:
                 if evt.wait(timeout=1.0):
                     evt.clear()
-                    app = self.state.last_intercepted
+                    with self.state.lock:
+                        app, source = self.state.last_intercepted, self.state.last_intercept_source
                     if app:
-                        self.on_intercept(app)
+                        self.on_intercept(app, source)
                 self.check_ambient()
         finally:
             self.close_active()
             self.db.close()
             log.info("Guardian stopped.")
 
-    def on_intercept(self, app: str) -> Optional[Session]:
+    def on_intercept(self, app: str, source: str = "app") -> Optional[Session]:
         if not self.state.guardian_enabled or self.state.resting or self.state.is_unlocked(app):
             return None
-        return self._open("intercept", app, self.state.guardian_mode)
+        return self._open("intercept", app, self.state.guardian_mode, source)
 
     def check_ambient(self, now: Optional[float] = None) -> Optional[Session]:
         now = now or time.time()
@@ -173,7 +180,7 @@ class GuardianModule:
         self.last_ambient = now
         return self._open("ambient", None, "gentle")
 
-    def _open(self, kind: str, app: Optional[str], mode: str) -> Optional[Session]:
+    def _open(self, kind: str, app: Optional[str], mode: str, source: str = "app") -> Optional[Session]:
         with self._lock:
             if self.active is not None:
                 log.info("Guardian: overlay already open; ignoring %s.", app or kind)
@@ -182,7 +189,7 @@ class GuardianModule:
                 kind=kind, app=app, mode=mode, vibe=self._vibe(),
                 entry=pick_entry(list(self.state.selected_books), self.passages),
                 unlock_minutes=int(self.state.unlock_minutes),
-                look=self._look(),
+                look=self._look(), source=source,
             )
             self.active = session
         log.info("Guardian: %s for %s (mode %s).", kind, app or "-", mode)
@@ -220,19 +227,32 @@ class GuardianModule:
             self.active = None
 
         if outcome == "close":
-            n = self.closer(s.app)
-            log.info("Guardian: closed %s (%d processes).", s.app, n)
-            self.db.log_intercept(s.app, s.vibe, "closed")
+            if s.source == "site":
+                log.info("Guardian: closed %s (%d windows).", s.app, self._close_site(s.app))
+            else:
+                log.info("Guardian: closed %s (%d processes).", s.app, self.closer(s.app))
+            self.db.log_intercept(s.app, s.vibe, "closed", s.source)
         elif outcome == "unlock":
             self.state.grant_unlock(s.app, s.unlock_minutes)
             if s.mode == "oath":
                 with self.state.lock:
                     self.state.oath_count += 1
             log.info("Guardian: %s unlocked for %d min.", s.app, s.unlock_minutes)
-            self.db.log_intercept(s.app, s.vibe, "unlocked")
+            self.db.log_intercept(s.app, s.vibe, "unlocked", s.source)
         self.last_ambient = time.time()
         self._close_overlay()
         return {"ok": True, "outcome": outcome}
+
+    def _close_site(self, site: str) -> int:
+        """Close the browser windows that show the site right now."""
+        try:
+            found = find_sites(self.windows.list(), [site])
+            for _name, xid in found:
+                self.windows.close(xid)
+            return len(found)
+        except Exception:
+            log.exception("Guardian: could not close the browser window.")
+            return 0
 
     def close_active(self) -> None:
         with self._lock:

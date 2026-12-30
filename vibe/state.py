@@ -112,7 +112,10 @@ class AppState:
     hide_panel: bool = False
     kill_on_detect: bool = False
     scan_interval_s: int = 3
+    # the shared watch list; a mood can have its own instead (Mood.watch_apps)
     blocked_processes: list[str] = field(default_factory=lambda: list(DEFAULT_BLOCKED))
+    blocked_sites: list[str] = field(default_factory=list)
+    silence_allow: list[str] = field(default_factory=list)   # apps a silent mood leaves alone
 
     # Guardian
     guardian_mode: str = "gentle"
@@ -135,6 +138,7 @@ class AppState:
     # Blocker -> Guardian bridge
     sentinel_intercept_event: threading.Event = field(default_factory=threading.Event, repr=False)
     last_intercepted: Optional[str] = None
+    last_intercept_source: str = "app"      # app | site
 
     # ── moods ────────────────────────────────────────────────────────────────
 
@@ -145,6 +149,13 @@ class AppState:
             m = self.moods.get(self.moods.first())
         assert m is not None
         return m
+
+    def watch_lists(self) -> tuple[list[str], list[str]]:
+        """The apps and sites the Guardian watches in the current mood."""
+        m = self.current_mood()
+        if m.watch_apps is None:
+            return list(self.blocked_processes), list(self.blocked_sites)
+        return m.watch_apps, m.watch_sites
 
     @property
     def on_break(self) -> bool:

@@ -81,18 +81,18 @@ def run_audio(state: AppState, desktop: Desktop) -> None:
     SonicModule(state).run()
 
 
-def run_blocker(state: AppState, desktop: Desktop) -> None:
+def run_blocker(state: AppState, desktop: Desktop, windows: Any = None) -> None:
     from .services.blocker import BlockerModule
 
-    BlockerModule(state, desktop).run()
+    BlockerModule(state, desktop, windows=windows, ready=UI_READY).run()
 
 
-def run_guardian(state: AppState, desktop: Desktop) -> None:
+def run_guardian(state: AppState, desktop: Desktop, windows: Any = None) -> None:
     from .overlay import WebviewOverlay
     from .services.guardian import GuardianModule
 
     overlay = WebviewOverlay(UI_READY)
-    guardian = GuardianModule(state, overlay)
+    guardian = GuardianModule(state, overlay, windows=windows)
     overlay.resolver = guardian.resolve
     guardian.run()
 
@@ -187,7 +187,11 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     if args.restore:
         desktop = get_desktop(args.dry_run)
+        from .services import silence
+
         done = desktop_restore.recover(desktop)
+        if not args.dry_run:
+            done = silence.recover() or done
         print("Desktop settings restored." if done else "Nothing to restore.")
         return
 
@@ -224,8 +228,16 @@ def main(argv: Optional[list[str]] = None) -> None:
     from .platform.windows import get_windows
     from .services.flow import FlowModule
 
-    flow = FlowModule(state, desktop, windows=get_windows(desktop.name), ready=UI_READY)
+    windows = get_windows(desktop.name)
+    SERVICES["Blocker"] = lambda st, desk: run_blocker(st, desk, windows)
+    SERVICES["Guardian"] = lambda st, desk: run_guardian(st, desk, windows)
+    flow = FlowModule(state, desktop, windows=windows, ready=UI_READY)
     SERVICES["Flow"] = lambda st, _desk: flow.run()
+
+    from .services.silence import SilenceModule
+
+    silence = SilenceModule(state, dry_run=args.dry_run)
+    SERVICES["Silence"] = lambda st, _desk: silence.run()
 
     from .services.beat import BeatModule
 

@@ -201,7 +201,7 @@ input.inp::placeholder { color: #666; }
 .tot div:last-child { border: 0; }
 .tot b { font: 700 26px/1 var(--mono); letter-spacing: -.04em; }
 .tot span { color: var(--dim); }
-.wrow { display: grid; grid-template-columns: 12px 1fr 30px 110px 22px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--hair); }
+.wrow { display: grid; grid-template-columns: 12px minmax(0, 1fr) 30px 110px 22px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--hair); }
 .wrow.dim { color: var(--dim); }
 .wrow .st-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wrow.hot .st-c { color: var(--guard); }
@@ -209,7 +209,12 @@ input.inp::placeholder { color: #666; }
 .lamp.on { background: var(--guard); border-color: var(--guard); }
 .cnt { text-align: right; }
 .add { display: flex; gap: 6px; margin-top: 10px; }
-.add .inp { flex: 1; }
+.add .inp { flex: 1; min-width: 0; }
+.own { display: flex; margin-top: 6px; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; color: var(--dim); }
+.own .btn { flex: none; }
+.wrow > span:nth-child(2) { overflow-wrap: anywhere; }
+.wrow em { font-style: normal; color: var(--dim); }
+span.chip { display: inline-flex; align-items: center; gap: 6px; }
 .shelf { display: grid; gap: 5px; }
 .book { display: grid; grid-template-columns: 40px 1fr 36px; grid-template-rows: auto auto; column-gap: 8px; border: 1px solid #333; padding: 6px 8px; text-align: left; }
 .book:hover:not([aria-pressed="true"]) { border-color: #888; }
@@ -320,6 +325,7 @@ input[type=range].kel::-webkit-slider-thumb { -webkit-appearance: none; width: 5
 .rk.now .sub, .rk.now .bn { color: var(--mood-sub); }
 .chips { display: flex; gap: 4px; }
 .chip { border: 1px solid #444; padding: 2px 6px; letter-spacing: .06em; }
+.chips.wrap { flex-wrap: wrap; }
 .chip:hover { border-color: #888; }
 .chip[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
 .log { border: 1px solid #333; padding: 4px 0; user-select: text; }

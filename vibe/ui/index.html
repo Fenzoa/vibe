@@ -158,6 +158,10 @@
         <div class="set"><div><div class="lbl-l">Ambient layer</div><div class="sub">Background track under the music</div></div><button class="tg" id="s-ambon" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Loop ambient</div><div class="sub">Repeat the ambient track without a gap</div></div><button class="tg" id="s-loop" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Dance to the beat</div><div class="sub">The character on Session follows what your speakers play. Never the microphone, and nothing is stored</div></div><button class="tg" id="s-beat" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+        <div class="h" style="margin-top:20px"><span>NEVER SILENCED</span><span id="s-quiet"></span></div>
+        <div class="sub">A mood can mute other apps (Moods, Extras). Spotify, calls, system sounds and screen readers always keep their sound. So do the apps you add here.</div>
+        <div class="chips wrap" id="s-allow" style="margin-top:8px"></div>
+        <form class="add" id="s-allow-add"><input class="inp" id="s-allow-in" placeholder="add an app, e.g. vlc" aria-label="App that keeps its sound" autocomplete="off" spellcheck="false"><button class="ib pri" aria-label="Add"><svg width="14" height="14"><use href="#i-plus"/></svg></button></form>
       </div>
     </div>
   </section>
@@ -169,18 +173,21 @@
       <div class="pane">
         <div class="h"><span>GUARDIAN</span><button class="tg" id="g-on" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="modes" id="g-modes" role="group" aria-label="Guardian mode"></div>
-        <div class="set"><div><div class="lbl-l">Unlock grants</div><div class="sub">Minutes an app stays allowed after you unlock it</div></div><span class="step"><button data-step="unlock" data-d="-5" aria-label="Less">−</button><b id="g-unlock"></b><button data-step="unlock" data-d="5" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Unlock grants</div><div class="sub">Minutes an app or site stays allowed after you unlock it</div></div><span class="step"><button data-step="unlock" data-d="-5" aria-label="Less">−</button><b id="g-unlock"></b><button data-step="unlock" data-d="5" aria-label="More">+</button></span></div>
         <div class="set"><div><div class="lbl-l">Reminders</div><div class="sub">A passage on screen now and then, even without a distraction</div></div><button class="tg" id="g-rem" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
         <div class="set"><div><div class="lbl-l">Reminder every</div><div class="sub">Minutes between reminders</div></div><span class="step"><button data-step="remind" data-d="-5" aria-label="Less">−</button><b id="g-remind"></b><button data-step="remind" data-d="5" aria-label="More">+</button></span></div>
-        <div class="set"><div><div class="lbl-l">Close on sight</div><div class="sub">Close a watched app before the Guardian appears</div></div><button class="tg" id="g-kill" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
-        <div class="set"><div><div class="lbl-l">Scan every</div><div class="sub">How often running apps are checked</div></div><span class="step"><button data-step="scan" data-d="-1" aria-label="Less">−</button><b id="g-scan"></b><button data-step="scan" data-d="1" aria-label="More">+</button></span></div>
+        <div class="set"><div><div class="lbl-l">Close on sight</div><div class="sub">Close a watched app before the Guardian appears. Sites always get the Guardian first</div></div><button class="tg" id="g-kill" aria-pressed="false"><span>ON</span><span>OFF</span></button></div>
+        <div class="set"><div><div class="lbl-l">Scan every</div><div class="sub">How often apps and browser windows are checked</div></div><span class="step"><button data-step="scan" data-d="-1" aria-label="Less">−</button><b id="g-scan"></b><button data-step="scan" data-d="1" aria-label="More">+</button></span></div>
         <div class="tot"><div><b id="g-c1">0</b><span>CATCHES</span></div><div><b id="g-c2">0</b><span>OATHS</span></div><div><b id="g-c3">0</b><span>UNLOCKS</span></div></div>
         <div class="sub" style="margin-top:6px">This session.</div>
       </div>
       <div class="pane">
-        <div class="h"><span>WATCH LIST</span><span>PROCESS NAMES</span></div>
+        <div class="h"><span>WATCH LIST</span><span id="g-watch-n"></span></div>
+        <div class="chips wrap" id="g-lists" role="group" aria-label="Whose watch list"></div>
+        <div class="own" id="g-own"></div>
         <div id="g-watch"></div>
-        <form class="add" id="g-add"><input class="inp" id="g-add-in" placeholder="add an app, e.g. firefox" aria-label="App to watch" autocomplete="off"><button class="ib pri" aria-label="Add"><svg width="14" height="14"><use href="#i-plus"/></svg></button></form>
+        <form class="add" id="g-add"><button type="button" class="tg" id="g-kind" aria-pressed="true" aria-label="Add an app or a site"><span>APP</span><span>SITE</span></button><input class="inp" id="g-add-in" autocomplete="off" spellcheck="false"><button class="ib pri" aria-label="Add"><svg width="14" height="14"><use href="#i-plus"/></svg></button></form>
+        <div class="sub" id="g-add-note" style="margin-top:6px"></div>
         <div class="h" style="margin-top:22px"><span>TODAY</span><span id="g-events-n"></span></div>
         <div id="g-events"></div>
       </div>

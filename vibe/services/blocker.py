@@ -1,14 +1,17 @@
-"""Process watchdog (was Sentinel) and per-mood usage accounting."""
+"""Watchdog for apps and websites (was Sentinel) and per-mood usage accounting."""
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import Any, Optional
 
 import psutil
 
 from ..platform import Desktop
+from ..platform.windows import Windows
 from .analytics import AnalyticsDB
+from .sites import find_sites
 
 log = logging.getLogger("vibe.blocker")
 
@@ -65,7 +68,8 @@ def close_app(name: str) -> int:
 
 
 class BlockerModule:
-    def __init__(self, state: Any, desktop: Desktop, db: Optional[AnalyticsDB] = None) -> None:
+    def __init__(self, state: Any, desktop: Desktop, db: Optional[AnalyticsDB] = None,
+                 windows: Optional[Windows] = None, ready: Optional[threading.Event] = None) -> None:
         self.state = state
         self.desktop = desktop
         self.db = db or AnalyticsDB()
@@ -74,7 +78,10 @@ class BlockerModule:
         self.session_id = self.db.start_session(self._vibe_str)
         self.vibe_start = time.time()
         self.last_flush = time.time()
-        self._cooldowns: dict[str, float] = {}
+        self.windows = windows if windows is not None else Windows()
+        self._ready = ready                 # window titles need the GTK loop
+        self._titles_failed = False
+        self._cooldowns: dict[tuple[str, str], float] = {}
         self._applied: tuple[bool, bool] | None = None
         self._was_paused = False
 
@@ -132,7 +139,7 @@ class BlockerModule:
             self._flush_vibe_time()
             self.last_flush = now
 
-        if self.state.blocked_processes and not self.state.resting:
+        if not self.state.resting:
             self._watchdog(vibe)
 
         for k in [k for k, ts in self._cooldowns.items() if now - ts > COOLDOWN_S]:
@@ -141,27 +148,42 @@ class BlockerModule:
     def _watchdog(self, vibe: str) -> None:
         kill = bool(self.state.kill_on_detect)
         now = time.time()
-        names = [n for n in self.state.blocked_processes if not self.state.is_unlocked(n, now)]
-        if not names:
+        apps, sites = ([n for n in names if not self.state.is_unlocked(n, now)]
+                       for names in self.state.watch_lists())
+        if apps:
+            for name in dict.fromkeys(n for n, _pid in scan_processes(apps, kill=kill)):
+                self._catch(name, "app", vibe, "killed" if kill else "flagged")
+        if sites:
+            # Never closed on sight: the window may hold other tabs.
+            for name in dict.fromkeys(n for n, _xid in self._open_sites(sites)):
+                self._catch(name, "site", vibe, "flagged")
+
+    def _open_sites(self, sites: list[str]) -> list[tuple[str, int]]:
+        if self._ready is not None and not self._ready.is_set():
+            return []
+        try:
+            found = find_sites(reversed(self.windows.list()), sites)   # front window first
+            self._titles_failed = False
+            return found
+        except Exception as e:
+            if self.state.running and not self._titles_failed:
+                log.warning("Can't read window titles: %s", e)
+            self._titles_failed = True
+            return []
+
+    def _catch(self, name: str, source: str, vibe: str, action: str) -> None:
+        now = time.time()
+        if now - self._cooldowns.get((source, name), 0.0) < COOLDOWN_S:
             return
-        found = scan_processes(names, kill=kill)
-        seen: set[str] = set()
-        for proc_name, _pid in found:
-            if proc_name in seen:
-                continue  # one app often runs many processes
-            seen.add(proc_name)
-            now = time.time()
-            if now - self._cooldowns.get(proc_name, 0.0) < COOLDOWN_S:
-                continue
-            self._cooldowns[proc_name] = now
-            action = "killed" if kill else "flagged"
-            self.db.log_intercept(proc_name, vibe, action)
-            with self.state.lock:
-                self.state.intercept_count += 1
-                self.state.last_intercepted = proc_name
-            log.info("Blocker %s %s during %s", action, proc_name, vibe)
-            if not kill:
-                self.intercept_event.set()
+        self._cooldowns[(source, name)] = now
+        self.db.log_intercept(name, vibe, action, source)
+        with self.state.lock:
+            self.state.intercept_count += 1
+            self.state.last_intercepted = name
+            self.state.last_intercept_source = source
+        log.info("Blocker %s %s %s during %s", action, source, name, vibe)
+        if action != "killed":
+            self.intercept_event.set()
 
     def _flush_vibe_time(self) -> None:
         now = time.time()
